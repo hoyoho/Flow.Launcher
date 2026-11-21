@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Please try again</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -436,17 +435,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP 프록시</system:String>
-    <system:String x:Key="enableProxy">HTTP 프록시 켜기</system:String>
     <system:String x:Key="server">HTTP 서버</system:String>
     <system:String x:Key="port">포트</system:String>
     <system:String x:Key="userName">사용자명</system:String>
     <system:String x:Key="password">패스워드</system:String>
     <system:String x:Key="testProxy">프록시 테스트</system:String>
     <system:String x:Key="save">저장</system:String>
-    <system:String x:Key="serverCantBeEmpty">서버를 입력하세요.</system:String>
-    <system:String x:Key="portCantBeEmpty">포트를 입력하세요.</system:String>
-    <system:String x:Key="invalidPortFormat">유효하지 않은 포트 형식</system:String>
-    <system:String x:Key="saveProxySuccessfully">프록시 설정이 저장되었습니다.</system:String>
     <system:String x:Key="proxyIsCorrect">프록시 설정 정상</system:String>
     <system:String x:Key="proxyConnectFailed">프록시 연결 실패</system:String>
 

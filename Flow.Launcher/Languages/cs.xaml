@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Please try again</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP Proxy</system:String>
-    <system:String x:Key="enableProxy">Povolit HTTP proxy</system:String>
     <system:String x:Key="server">HTTP Server</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Uživatelské jméno</system:String>
     <system:String x:Key="password">Heslo</system:String>
     <system:String x:Key="testProxy">Test proxy serveru</system:String>
     <system:String x:Key="save">Uložit</system:String>
-    <system:String x:Key="serverCantBeEmpty">Pole Server nesmí být prázdné</system:String>
-    <system:String x:Key="portCantBeEmpty">Pole Port nesmí být prázdné</system:String>
-    <system:String x:Key="invalidPortFormat">Nesprávný formát portu</system:String>
-    <system:String x:Key="saveProxySuccessfully">Nastavení proxy úspěšně uloženo</system:String>
     <system:String x:Key="proxyIsCorrect">Nastavení proxy je v pořádku</system:String>
     <system:String x:Key="proxyConnectFailed">Připojení k serveru proxy se nezdařilo</system:String>
 

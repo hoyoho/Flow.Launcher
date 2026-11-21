@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Veuillez réessayer</system:String>
-    <system:String x:Key="parseProxyFailed">Impossible d'analyser le proxy Http</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Échec de l'installation de l'environnement TypeScript. Veuillez réessayer plus tard.</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">Proxy HTTP</system:String>
-    <system:String x:Key="enableProxy">Activer le HTTP proxy</system:String>
     <system:String x:Key="server">Serveur HTTP</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Utilisateur</system:String>
     <system:String x:Key="password">Mot de passe</system:String>
     <system:String x:Key="testProxy">Tester</system:String>
     <system:String x:Key="save">Sauvegarder</system:String>
-    <system:String x:Key="serverCantBeEmpty">Un serveur doit être indiqué</system:String>
-    <system:String x:Key="portCantBeEmpty">Un port doit être indiqu</system:String>
-    <system:String x:Key="invalidPortFormat">Format du port invalide</system:String>
-    <system:String x:Key="saveProxySuccessfully">Proxy sauvegardé avec succès</system:String>
     <system:String x:Key="proxyIsCorrect">Le proxy est valide</system:String>
     <system:String x:Key="proxyConnectFailed">Connexion au proxy échouée</system:String>
 

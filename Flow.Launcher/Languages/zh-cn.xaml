@@ -728,4 +728,7 @@
     <system:String x:Key="devtoolsMessageBoxYesNoCancelLabel">是 / 否 / 取消</system:String>
     <system:String x:Key="devtoolsMessageBoxTestMessage">这是一条测试消息。</system:String>
     <system:String x:Key="devtoolsOpenTestWindow">打开测试窗口</system:String>
+    <!--  Grep 过滤  -->
+    <system:String x:Key="grepCountResult">{0} 个匹配</system:String>
+    <system:String x:Key="grepCountSubtitle">grep 计数</system:String>
 </ResourceDictionary>

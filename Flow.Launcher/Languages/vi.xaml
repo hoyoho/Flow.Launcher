@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Xin vui lòng thử lại</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">Proxy HTTP</system:String>
-    <system:String x:Key="enableProxy">Proxy HTTP hoạt động</system:String>
     <system:String x:Key="server">Máy chủ HTTP</system:String>
     <system:String x:Key="port">Cổng</system:String>
     <system:String x:Key="userName">Tài Khoản</system:String>
     <system:String x:Key="password">Mật khẩu</system:String>
     <system:String x:Key="testProxy">Proxy thử nghiệm</system:String>
     <system:String x:Key="save">Lưu</system:String>
-    <system:String x:Key="serverCantBeEmpty">Máy chủ không được để trống</system:String>
-    <system:String x:Key="portCantBeEmpty">Cổng máy chủ không được để trống</system:String>
-    <system:String x:Key="invalidPortFormat">Định dạng cổng Falsches</system:String>
-    <system:String x:Key="saveProxySuccessfully">Đã lưu cấu hình proxy thành công</system:String>
     <system:String x:Key="proxyIsCorrect">Proxy được cấu hình đúng</system:String>
     <system:String x:Key="proxyConnectFailed">Kết nối với proxy không thành công</system:String>
 

@@ -92,7 +92,7 @@ namespace Flow.Launcher.Core
                     e.InnerException is TimeoutException)
                 {
                     _api.LogException(ClassName,
-                        $"Check your connection and proxy settings to github-cloud.s3.amazonaws.com.", e);
+                        "Check your connection and proxy settings. Flow Launcher downloads updates from GitHub releases.", e);
                 }
                 else
                 {

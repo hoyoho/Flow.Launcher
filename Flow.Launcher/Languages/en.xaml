@@ -721,4 +721,7 @@
     <system:String x:Key="Created">Created</system:String>
     <system:String x:Key="LastModified">Last Modified</system:String>
     <system:String x:Key="more">More</system:String>
+    <!--  Grep filter  -->
+    <system:String x:Key="grepCountResult">{0} match(es)</system:String>
+    <system:String x:Key="grepCountSubtitle">grep count</system:String>
 </ResourceDictionary>

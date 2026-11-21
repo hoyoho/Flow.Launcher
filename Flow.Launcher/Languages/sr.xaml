@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Please try again</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP proksi</system:String>
-    <system:String x:Key="enableProxy">Uključi HTTP proksi</system:String>
     <system:String x:Key="server">HTTP Server</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Korisničko ime</system:String>
     <system:String x:Key="password">Šifra</system:String>
     <system:String x:Key="testProxy">Test proksi</system:String>
     <system:String x:Key="save">Sačuvaj</system:String>
-    <system:String x:Key="serverCantBeEmpty">Polje za server ne može da bude prazno</system:String>
-    <system:String x:Key="portCantBeEmpty">Polje za port ne može da bude prazno</system:String>
-    <system:String x:Key="invalidPortFormat">Nepravilan format porta</system:String>
-    <system:String x:Key="saveProxySuccessfully">Podešavanja proksija uspešno sačuvana</system:String>
     <system:String x:Key="proxyIsCorrect">Proksi uspešno podešen</system:String>
     <system:String x:Key="proxyConnectFailed">Veza sa proksijem neuspešna</system:String>
 

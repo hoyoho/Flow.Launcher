@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Please try again</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">بروكسي HTTP</system:String>
-    <system:String x:Key="enableProxy">تمكين بروكسي HTTP</system:String>
     <system:String x:Key="server">خادم HTTP</system:String>
     <system:String x:Key="port">المنفذ</system:String>
     <system:String x:Key="userName">اسم المستخدم</system:String>
     <system:String x:Key="password">كلمة المرور</system:String>
     <system:String x:Key="testProxy">اختبار البروكسي</system:String>
     <system:String x:Key="save">حفظ</system:String>
-    <system:String x:Key="serverCantBeEmpty">حقل الخادم لا يمكن أن يكون فارغًا</system:String>
-    <system:String x:Key="portCantBeEmpty">حقل المنفذ لا يمكن أن يكون فارغًا</system:String>
-    <system:String x:Key="invalidPortFormat">تنسيق المنفذ غير صحيح</system:String>
-    <system:String x:Key="saveProxySuccessfully">تم حفظ إعدادات البروكسي بنجاح</system:String>
     <system:String x:Key="proxyIsCorrect">تم تكوين البروكسي بشكل صحيح</system:String>
     <system:String x:Key="proxyConnectFailed">فشل الاتصال بالبروكسي</system:String>
 

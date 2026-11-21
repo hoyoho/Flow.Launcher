@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">אנא נסה שוב</system:String>
-    <system:String x:Key="parseProxyFailed">לא ניתן לנתח את פרוקסי ה-Http</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">התקנת סביבת TypeScript נכשלה. אנא נסה שוב מאוחר יותר</system:String>
@@ -442,17 +441,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">פרוקסי HTTP</system:String>
-    <system:String x:Key="enableProxy">הפעל פרוקסי HTTP</system:String>
     <system:String x:Key="server">שרת HTTP</system:String>
     <system:String x:Key="port">פורט (Port)</system:String>
     <system:String x:Key="userName">שם משתמש</system:String>
     <system:String x:Key="password">סיסמה</system:String>
     <system:String x:Key="testProxy">בדוק פרוקסי</system:String>
     <system:String x:Key="save">שמור</system:String>
-    <system:String x:Key="serverCantBeEmpty">שדה השרת אינו יכול להישאר ריק</system:String>
-    <system:String x:Key="portCantBeEmpty">שדה הפורט אינו יכול להישאר ריק</system:String>
-    <system:String x:Key="invalidPortFormat">פורמט הפורט אינו תקין</system:String>
-    <system:String x:Key="saveProxySuccessfully">תצורת הפרוקסי נשמרה בהצלחה</system:String>
     <system:String x:Key="proxyIsCorrect">הפרוקסי מוגדר כהלכה</system:String>
     <system:String x:Key="proxyConnectFailed">החיבור לפרוקסי נכשל</system:String>
 

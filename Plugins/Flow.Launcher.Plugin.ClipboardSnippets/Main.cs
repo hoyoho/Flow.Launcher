@@ -70,7 +70,7 @@ namespace Flow.Launcher.Plugin.ClipboardSnippets
 
         private static void CopyToClipboard(Snippet snippet)
         {
-            if (ClipboardHelper.TryCopy(snippet.Content, out var error))
+            if (ClipboardHelper.TryCopy(snippet.Content))
             {
                 if (Settings.NotifyCopySuccess)
                     Context.API.ShowMsg(Localize.flowlauncher_plugin_clipboardsnippets_plugin_name(),
@@ -98,7 +98,12 @@ namespace Flow.Launcher.Plugin.ClipboardSnippets
             if (preview.Length <= PreviewMaxLength)
                 return Localize.flowlauncher_plugin_clipboardsnippets_copy_subtitle(preview);
 
-            return Localize.flowlauncher_plugin_clipboardsnippets_copy_subtitle(preview[..PreviewMaxLength].TrimEnd() + "...");
+            // Do not cut a surrogate pair in half (emoji and other non-BMP characters).
+            var cut = PreviewMaxLength;
+            if (char.IsHighSurrogate(preview[cut - 1]) && char.IsLowSurrogate(preview[cut]))
+                cut--;
+
+            return Localize.flowlauncher_plugin_clipboardsnippets_copy_subtitle(preview[..cut].TrimEnd() + "...");
         }
 
         public void Init(PluginInitContext context)

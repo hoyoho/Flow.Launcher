@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Please try again</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP Proxy</system:String>
-    <system:String x:Key="enableProxy">Aktiver HTTP Proxy</system:String>
     <system:String x:Key="server">HTTP Server</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Brugernavn</system:String>
     <system:String x:Key="password">Adgangskode</system:String>
     <system:String x:Key="testProxy">Test Proxy</system:String>
     <system:String x:Key="save">Gem</system:String>
-    <system:String x:Key="serverCantBeEmpty">Server felt må ikke være tomt</system:String>
-    <system:String x:Key="portCantBeEmpty">Port felt må ikke være tomt</system:String>
-    <system:String x:Key="invalidPortFormat">Ugyldigt port format</system:String>
-    <system:String x:Key="saveProxySuccessfully">Proxy konfiguration gemt</system:String>
     <system:String x:Key="proxyIsCorrect">Proxy konfiguret korrekt</system:String>
     <system:String x:Key="proxyConnectFailed">Proxy forbindelse fejlet</system:String>
 

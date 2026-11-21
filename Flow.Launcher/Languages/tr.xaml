@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Lütfen tekrar deneyin</system:String>
-    <system:String x:Key="parseProxyFailed">Http Proxy verisi ayrıştırılamadı</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">TypeScript ortamı yüklenemedi. Lütfen daha sonra tekrar deneyin</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">Vekil Sunucu</system:String>
-    <system:String x:Key="enableProxy">HTTP Vekil Sunucuyu Etkinleştir</system:String>
     <system:String x:Key="server">Sunucu Adresi</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Kullanıcı Adı</system:String>
     <system:String x:Key="password">Parola</system:String>
     <system:String x:Key="testProxy">Ayarları Sına</system:String>
     <system:String x:Key="save">Kaydet</system:String>
-    <system:String x:Key="serverCantBeEmpty">Sunucu adresi boş olamaz</system:String>
-    <system:String x:Key="portCantBeEmpty">Port boş olamaz</system:String>
-    <system:String x:Key="invalidPortFormat">Port biçimi geçersiz</system:String>
-    <system:String x:Key="saveProxySuccessfully">Vekil sunucu ayarları başarıyla kaydedildi</system:String>
     <system:String x:Key="proxyIsCorrect">Vekil sunucu doğru olarak ayarlandı</system:String>
     <system:String x:Key="proxyConnectFailed">Vekil sunucuya bağlanılırken hata oluştu</system:String>
 

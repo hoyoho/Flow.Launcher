@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -14,7 +13,7 @@ namespace Flow.Launcher.Plugin.ClipboardSnippets
         // Writing to the clipboard can transiently fail when it is temporarily locked
         // by another application (for example while copying from a running Office or
         // Explorer window), so each failed attempt is retried with a short delay.
-        public static bool TryCopy(string text, out string error)
+        public static bool TryCopy(string text)
         {
             var copySucceeded = false;
 
@@ -29,8 +28,10 @@ namespace Flow.Launcher.Plugin.ClipboardSnippets
                         copySucceeded = true;
                         return;
                     }
-                    catch (Exception e) when (e is COMException or ExternalException)
+                    catch (Exception)
                     {
+                        // Any clipboard failure is transient; retry, and report failure
+                        // after the last attempt instead of throwing on the STA thread.
                         if (attempt == MaxAttempts)
                             return;
 
@@ -52,14 +53,7 @@ namespace Flow.Launcher.Plugin.ClipboardSnippets
                 staThread.Join();
             }
 
-            if (copySucceeded)
-            {
-                error = null;
-                return true;
-            }
-
-            error = "Failed to copy to the clipboard. The clipboard may be in use by another application, please try again.";
-            return false;
+            return copySucceeded;
         }
     }
 }

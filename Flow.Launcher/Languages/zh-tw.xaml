@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">請再試一次</system:String>
-    <system:String x:Key="parseProxyFailed">無法解析 Http 代理</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">無法安裝 TypeScript 環境。請稍後再試一次</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP 代理</system:String>
-    <system:String x:Key="enableProxy">啟用 HTTP 代理</system:String>
     <system:String x:Key="server">HTTP 伺服器</system:String>
     <system:String x:Key="port">埠</system:String>
     <system:String x:Key="userName">使用者</system:String>
     <system:String x:Key="password">密碼</system:String>
     <system:String x:Key="testProxy">測試代理</system:String>
     <system:String x:Key="save">儲存</system:String>
-    <system:String x:Key="serverCantBeEmpty">伺服器不能為空</system:String>
-    <system:String x:Key="portCantBeEmpty">Port 不能為空</system:String>
-    <system:String x:Key="invalidPortFormat">不正確的 Port 格式</system:String>
-    <system:String x:Key="saveProxySuccessfully">儲存代理設定成功</system:String>
     <system:String x:Key="proxyIsCorrect">代理設定完成</system:String>
     <system:String x:Key="proxyConnectFailed">代理連線失敗</system:String>
 

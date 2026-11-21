@@ -90,7 +90,7 @@ namespace Flow.Launcher.Core.Grep
         private readonly GrepOptions _options;
         private readonly Kwset _kwset;
         private readonly Regex _regex;
-        private readonly string _pattern;
+        private readonly string[] _fixedPatterns;
 
         public GrepOptions Options => _options;
 
@@ -103,10 +103,12 @@ namespace Flow.Launcher.Core.Grep
                 throw new ArgumentException("At least one pattern is required.", nameof(patterns));
 
             _options = options ?? throw new ArgumentNullException(nameof(options));
-            _pattern = patterns[0];
 
             if (options.MatcherType == GrepMatcherType.Fixed)
             {
+                _fixedPatterns = new string[patterns.Count];
+                patterns.CopyTo(_fixedPatterns, 0);
+
                 Func<char, char> trans = options.IgnoreCase ? char.ToLowerInvariant : (Func<char, char>)null;
                 _kwset = new Kwset(trans);
                 foreach (var p in patterns)
@@ -303,11 +305,15 @@ namespace Flow.Launcher.Core.Grep
                 bool matched;
                 if (_kwset != null)
                 {
-                    // -x: the entire line must equal a pattern.
+                    // -x: the entire line must equal one of the patterns.
+                    var comparison = _options.IgnoreCase
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal;
+
                     matched = false;
-                    foreach (var p in new[] { _pattern })
+                    foreach (var pattern in _fixedPatterns)
                     {
-                        if (string.Equals(text, p, _options.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                        if (string.Equals(text, pattern, comparison))
                         {
                             matched = true;
                             break;

@@ -31,7 +31,6 @@ Nevykonali sa žiadne zmeny.</system:String>
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Prosím, skúste to znova</system:String>
-    <system:String x:Key="parseProxyFailed">Nie je možné analyzovať Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Nepodarilo sa nainštalovať prostredie TypeScript. Skúste to neskôr.</system:String>
@@ -446,17 +445,12 @@ Nevykonali sa žiadne zmeny.</system:String>
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP proxy</system:String>
-    <system:String x:Key="enableProxy">Povoliť HTTP Proxy</system:String>
     <system:String x:Key="server">HTTP server</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Používateľské meno</system:String>
     <system:String x:Key="password">Heslo</system:String>
     <system:String x:Key="testProxy">Test proxy</system:String>
     <system:String x:Key="save">Uložiť</system:String>
-    <system:String x:Key="serverCantBeEmpty">Pole Server nemôže byť prázdne</system:String>
-    <system:String x:Key="portCantBeEmpty">Pole Port nemôže byť prázdne</system:String>
-    <system:String x:Key="invalidPortFormat">Neplatný formát portu</system:String>
-    <system:String x:Key="saveProxySuccessfully">Nastavenie proxy úspešne uložené</system:String>
     <system:String x:Key="proxyIsCorrect">Nastavenie proxy je v poriadku</system:String>
     <system:String x:Key="proxyConnectFailed">Pripojenie proxy servera zlyhalo</system:String>
 

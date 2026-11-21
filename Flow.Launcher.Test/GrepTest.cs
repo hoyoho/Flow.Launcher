@@ -117,6 +117,17 @@ namespace Flow.Launcher.Test
         }
 
         [Test]
+        public void GrepMatcher_FixedLineMatch_ChecksAllPatterns()
+        {
+            var opts = new GrepOptions { MatcherType = GrepMatcherType.Fixed, LineMatch = true };
+            var matcher = new GrepMatcher(new[] { "alpha", "beta" }, opts);
+
+            Assert.That(matcher.IsMatch("alpha"), Is.True);
+            Assert.That(matcher.IsMatch("beta"), Is.True);
+            Assert.That(matcher.IsMatch("gamma"), Is.False);
+        }
+
+        [Test]
         public void GrepCommand_ParseSimple()
         {
             Assert.That(GrepCommand.TryParse("hello", out var cmd), Is.True);

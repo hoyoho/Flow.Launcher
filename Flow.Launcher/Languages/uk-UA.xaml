@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Спробуйте ще раз</system:String>
-    <system:String x:Key="parseProxyFailed">Неможливо проаналізувати Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Не вдалося встановити середовище TypeScript. Спробуйте ще раз пізніше</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP-проксі</system:String>
-    <system:String x:Key="enableProxy">Включити HTTP Proxy</system:String>
     <system:String x:Key="server">Сервер HTTP</system:String>
     <system:String x:Key="port">Порт</system:String>
     <system:String x:Key="userName">Ім'я користувача</system:String>
     <system:String x:Key="password">Пароль</system:String>
     <system:String x:Key="testProxy">Тест Proxy</system:String>
     <system:String x:Key="save">Зберегти</system:String>
-    <system:String x:Key="serverCantBeEmpty">Необхідно вказати &quot;HTTP Сервер&quot;</system:String>
-    <system:String x:Key="portCantBeEmpty">Необхідно вказати &quot;Порт&quot;</system:String>
-    <system:String x:Key="invalidPortFormat">Невірний формат порту</system:String>
-    <system:String x:Key="saveProxySuccessfully">Налаштування Proxy успішно збережено</system:String>
     <system:String x:Key="proxyIsCorrect">Proxy успішно налаштований</system:String>
     <system:String x:Key="proxyConnectFailed">Невдале підключення Proxy</system:String>
 

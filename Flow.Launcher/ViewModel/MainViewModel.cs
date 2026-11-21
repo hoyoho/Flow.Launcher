@@ -2663,6 +2663,7 @@ namespace Flow.Launcher.ViewModel
                                 matched.Append(text, m.Offset, m.Length).Append(' ');
                             result.Title = matched.ToString().TrimEnd();
                             result.SubTitle = string.Empty;
+                            result.TitleHighlightData = null;
                             break;
                         }
                     }
@@ -2682,8 +2683,8 @@ namespace Flow.Launcher.ViewModel
                 int count = byPlugin.Values.Sum(e => e.Results.Count);
                 var summary = new Result
                 {
-                    Title = $"{count} match{(count == 1 ? "" : "es")}",
-                    SubTitle = "grep count",
+                    Title = Localize.grepCountResult(count),
+                    SubTitle = Localize.grepCountSubtitle(),
                     Score = Result.MaxScore
                 };
                 var firstSource = flat[0].Source;

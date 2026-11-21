@@ -30,7 +30,6 @@ Kliknij &quot;nie&quot;, jeśli jest już zainstalowany. Zostaniesz wtedy popros
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Proszę spróbować ponownie</system:String>
-    <system:String x:Key="parseProxyFailed">Nie można przetworzyć adresu serwera proxy HTTP</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Instalacja środowiska TypeScript nie powiodła się. Spróbuj ponownie później.</system:String>
@@ -444,17 +443,12 @@ Kliknij &quot;nie&quot;, jeśli jest już zainstalowany. Zostaniesz wtedy popros
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">Serwer proxy HTTP</system:String>
-    <system:String x:Key="enableProxy">Używaj HTTP proxy</system:String>
     <system:String x:Key="server">HTTP Serwer</system:String>
     <system:String x:Key="port">Port</system:String>
     <system:String x:Key="userName">Nazwa użytkownika</system:String>
     <system:String x:Key="password">Hasło</system:String>
     <system:String x:Key="testProxy">Sprawdź proxy</system:String>
     <system:String x:Key="save">Zapisz</system:String>
-    <system:String x:Key="serverCantBeEmpty">Nazwa serwera nie może być pusta</system:String>
-    <system:String x:Key="portCantBeEmpty">Numer portu nie może być pusty</system:String>
-    <system:String x:Key="invalidPortFormat">Nieprawidłowy format numeru portu</system:String>
-    <system:String x:Key="saveProxySuccessfully">Ustawienia proxy zostały zapisane</system:String>
     <system:String x:Key="proxyIsCorrect">Proxy zostało skonfigurowane poprawnie</system:String>
     <system:String x:Key="proxyConnectFailed">Nie udało się połączyć z serwerem proxy</system:String>
 

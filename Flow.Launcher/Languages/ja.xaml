@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">もう一度お試しください</system:String>
-    <system:String x:Key="parseProxyFailed">Http プロキシをパースできません</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">TypeScript環境のインストールに失敗しました。後でもう一度お試しください</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">HTTP プロキシ</system:String>
-    <system:String x:Key="enableProxy">HTTP プロキシを有効化</system:String>
     <system:String x:Key="server">HTTP サーバ</system:String>
     <system:String x:Key="port">ポート</system:String>
     <system:String x:Key="userName">ユーザ名</system:String>
     <system:String x:Key="password">パスワード</system:String>
     <system:String x:Key="testProxy">プロキシをテストする</system:String>
     <system:String x:Key="save">保存</system:String>
-    <system:String x:Key="serverCantBeEmpty">サーバーは空白にできません</system:String>
-    <system:String x:Key="portCantBeEmpty">ポートは空白にできません</system:String>
-    <system:String x:Key="invalidPortFormat">ポートの形式が正しくありません</system:String>
-    <system:String x:Key="saveProxySuccessfully">プロキシの保存に成功しました</system:String>
     <system:String x:Key="proxyIsCorrect">プロキシは正しく構成されています</system:String>
     <system:String x:Key="proxyConnectFailed">プロキシ接続に失敗しました</system:String>
 

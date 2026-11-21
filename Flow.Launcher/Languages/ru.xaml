@@ -30,7 +30,6 @@
 
     <!--  Http  -->
     <system:String x:Key="pleaseTryAgain">Please try again</system:String>
-    <system:String x:Key="parseProxyFailed">Unable to parse Http Proxy</system:String>
 
     <!--  AbstractPluginEnvironment  -->
     <system:String x:Key="failToInstallTypeScriptEnv">Failed to install TypeScript environment. Please try again later</system:String>
@@ -445,17 +444,12 @@
 
     <!--  Setting Proxy  -->
     <system:String x:Key="proxy">НТТР-прокси</system:String>
-    <system:String x:Key="enableProxy">Включить НТТР-прокси</system:String>
     <system:String x:Key="server">HTTP-сервер</system:String>
     <system:String x:Key="port">Порт</system:String>
     <system:String x:Key="userName">Имя пользователя</system:String>
     <system:String x:Key="password">Пароль</system:String>
     <system:String x:Key="testProxy">Тест прокси</system:String>
     <system:String x:Key="save">Сохранить</system:String>
-    <system:String x:Key="serverCantBeEmpty">Поле сервера не может быть пустым</system:String>
-    <system:String x:Key="portCantBeEmpty">Поле порта должно быть заполнено</system:String>
-    <system:String x:Key="invalidPortFormat">Неверный формат порта</system:String>
-    <system:String x:Key="saveProxySuccessfully">Прокси успешно сохранён</system:String>
     <system:String x:Key="proxyIsCorrect">Прокси сервер задан правильно</system:String>
     <system:String x:Key="proxyConnectFailed">Подключение к прокси серверу не удалось</system:String>
 
