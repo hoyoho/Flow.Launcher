@@ -15,12 +15,30 @@ using Flow.Launcher.Plugin.SharedModels;
 
 namespace Flow.Launcher.Infrastructure.UserSettings
 {
-    public class Settings : BaseModel, IHotkeySettings
+    public class Settings : BaseModel, IHotkeySettings, IJsonOnDeserialized
     {
         private FlowLauncherJsonStorage<Settings> _storage;
         private StringMatcher _stringMatcher = null;
 
         public event EventHandler StringMatcherBehaviorChanged;
+
+        /// <summary>
+        /// Legacy name of <see cref="ToggleSilentModeHotkey"/>. Kept so settings written
+        /// before the Game Mode -> Silent Mode rename can be migrated on load.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string ToggleGameModeHotkey { get; set; }
+
+        public void OnDeserialized()
+        {
+            // A non-null value means the setting came from an old settings file;
+            // preserve empty strings too, since the user may have cleared the hotkey.
+            if (ToggleGameModeHotkey != null)
+            {
+                ToggleSilentModeHotkey = ToggleGameModeHotkey;
+                ToggleGameModeHotkey = null;
+            }
+        }
 
         public void SetStorage(FlowLauncherJsonStorage<Settings> storage)
         {

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using Flow.Launcher.Infrastructure;
+using Flow.Launcher.Infrastructure.Logger;
 using Flow.Launcher.Infrastructure.UserSettings;
 using Flow.Launcher.Plugin;
 using Flow.Launcher.Plugin.SharedCommands;
@@ -123,8 +124,9 @@ namespace Flow.Launcher.Core
                     Path.Combine(locator.AppContentDir!, DataLocation.PortableFolderName), null);
                 Directory.Delete(stagedPortableDataPath, true);
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Log.Exception(ClassName, "Failed to recover portable user data", e);
             }
         }
 

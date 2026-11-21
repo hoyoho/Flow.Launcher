@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using Flow.Launcher.Infrastructure.Logger;
 
 // http://blogs.microsoft.co.il/arik/2010/05/28/wpf-single-instance-application/
 // modified to allow single instace restart
@@ -39,6 +41,8 @@ namespace Flow.Launcher.Helper
         /// </summary>
         private const string ChannelNameSuffix = "SingeInstanceIPCChannel";
         private const string InstanceMutexName = "Flow.Launcher_Unique_Application_Mutex";
+        private const string RestartWaitArgument = "--restart-wait=";
+        private const int RestartWaitTimeoutSeconds = 15;
 
         /// <summary>
         /// Application mutex.
@@ -56,6 +60,10 @@ namespace Flow.Launcher.Helper
         /// <returns>True if this is the first instance of the application.</returns>
         public static bool InitializeAsFirstInstance()
         {
+            // A restarted instance must wait for the old process to exit before
+            // acquiring the mutex, otherwise it would only activate the old instance.
+            WaitForPreviousInstanceOnRestart();
+
             // Build unique application Id and the IPC channel name.
             string applicationIdentifier = InstanceMutexName + Environment.UserName;
 
@@ -96,14 +104,29 @@ namespace Flow.Launcher.Helper
                 }
 
                 var fileName = Process.GetCurrentProcess().MainModule?.FileName ?? Environment.ProcessPath;
-                var startInfo = new ProcessStartInfo
+                if (string.IsNullOrEmpty(fileName))
                 {
-                    FileName = "cmd.exe",
-                    Arguments = $"/C choice /C Y /N /D Y /T 1 & START \"\" \"{fileName}\"",
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    CreateNoWindow = true
-                };
-                Process.Start(startInfo);
+                    Log.Error(nameof(SingleInstance<TApplication>), "Cannot restart Flow Launcher: executable path is unavailable");
+                    return;
+                }
+
+                try
+                {
+                    var startInfo = new ProcessStartInfo
+                    {
+                        FileName = fileName,
+                        Arguments = $"{RestartWaitArgument}{Environment.ProcessId}",
+                        WorkingDirectory = AppContext.BaseDirectory,
+                        UseShellExecute = false
+                    };
+                    Process.Start(startInfo);
+                }
+                catch (Exception e)
+                {
+                    Log.Exception(nameof(SingleInstance<TApplication>), "Failed to restart Flow Launcher", e);
+                    return;
+                }
+
                 Application.Current?.Shutdown();
             };
 
@@ -111,6 +134,49 @@ namespace Flow.Launcher.Helper
                 Application.Current.Dispatcher.Invoke(restart);
             else
                 restart();
+        }
+
+        /// <summary>
+        /// When started by <see cref="Restart"/>, waits for the previous process to exit
+        /// so this instance can become the first instance instead of activating it.
+        /// </summary>
+        private static void WaitForPreviousInstanceOnRestart()
+        {
+            var argument = Environment.GetCommandLineArgs()
+                .FirstOrDefault(arg => arg.StartsWith(RestartWaitArgument, StringComparison.OrdinalIgnoreCase));
+
+            if (argument == null ||
+                !int.TryParse(argument.AsSpan(RestartWaitArgument.Length), out var processId))
+            {
+                return;
+            }
+
+            try
+            {
+                using var process = Process.GetProcessById(processId);
+
+                // Guard against PID reuse: only wait if it is another Flow Launcher process.
+                if (!string.Equals(process.ProcessName, Process.GetCurrentProcess().ProcessName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                if (!process.WaitForExit(TimeSpan.FromSeconds(RestartWaitTimeoutSeconds)))
+                {
+                    Log.Warn(nameof(SingleInstance<TApplication>),
+                        $"Previous instance {processId} did not exit within {RestartWaitTimeoutSeconds} seconds");
+                }
+            }
+            catch (ArgumentException)
+            {
+                // The previous instance has already exited.
+            }
+            catch (Exception e)
+            {
+                Log.Warn(nameof(SingleInstance<TApplication>),
+                    $"Failed to wait for the previous instance {processId}: {e.Message}");
+            }
         }
 
         #endregion
