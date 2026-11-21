@@ -46,12 +46,20 @@ public static class PluginInstaller
             foreach (var manifestPath in Directory.EnumerateFiles(
                          Constant.PreinstalledDirectory, "plugin.json", SearchOption.AllDirectories))
             {
-                using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
-                if (manifest.RootElement.TryGetProperty("ID", out var id) &&
-                    id.ValueKind == JsonValueKind.String &&
-                    !string.IsNullOrEmpty(id.GetString()))
+                try
                 {
-                    ids.Add(id.GetString());
+                    using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                    if (manifest.RootElement.TryGetProperty("ID", out var id) &&
+                        id.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrEmpty(id.GetString()))
+                    {
+                        ids.Add(id.GetString());
+                    }
+                }
+                catch (Exception e)
+                {
+                    // One malformed manifest must not discard the other plugin IDs.
+                    Log.Warn(ClassName, $"Failed to read plugin manifest <{manifestPath}>: {e.Message}");
                 }
             }
 
