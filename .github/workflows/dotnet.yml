@@ -89,3 +89,10 @@ jobs:
           path: |
             Output\Packages\releases.*.json
           compression-level: 0
+      - name: Upload Legacy RELEASES
+        uses: actions/upload-artifact@v7
+        with:
+          name: RELEASES
+          path: |
+            Output\Packages\RELEASES
+          compression-level: 0
