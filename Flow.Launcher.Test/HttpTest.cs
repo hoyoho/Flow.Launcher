@@ -1,7 +1,6 @@
 using System;
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using Flow.Launcher.Infrastructure.Http;
@@ -90,46 +89,6 @@ namespace Flow.Launcher.Test
             proxy.Address = "no-port-host";
 
             ClassicAssert.AreSame(originalDefaultProxy, Http.CurrentProxy);
-        }
-
-        [Test]
-        public void GivenLegacyEnabledProxyJson_WhenDeserialized_ThenShouldMigrateToManualMode()
-        {
-            const string json = /*lang=json*/ """
-                { "Enabled": true, "Server": "127.0.0.1", "Port": 7890, "UserName": "test", "Password": "test password" }
-                """;
-
-            var proxy = JsonSerializer.Deserialize<HttpProxy>(json);
-
-            ClassicAssert.AreEqual(ProxyMode.Manual, proxy.Mode);
-            ClassicAssert.AreEqual("http://127.0.0.1:7890", proxy.Address);
-            ClassicAssert.AreEqual("test", proxy.UserName);
-            ClassicAssert.IsFalse(proxy.Enabled);
-            ClassicAssert.IsNull(proxy.Server);
-        }
-
-        [Test]
-        public void GivenLegacyDisabledProxyJson_WhenDeserialized_ThenShouldMigrateToSystemMode()
-        {
-            const string json = /*lang=json*/ """
-                { "Enabled": false, "Server": "127.0.0.1", "Port": 7890 }
-                """;
-
-            var proxy = JsonSerializer.Deserialize<HttpProxy>(json);
-
-            ClassicAssert.AreEqual(ProxyMode.System, proxy.Mode);
-            ClassicAssert.AreEqual("http://127.0.0.1:7890", proxy.Address);
-        }
-
-        [Test]
-        public void GivenEmptyLegacyProxyJson_WhenDeserialized_ThenShouldStaySystemModeWithoutAddress()
-        {
-            const string json = /*lang=json*/ """{ "Enabled": false, "Server": "", "Port": 0 }""";
-
-            var proxy = JsonSerializer.Deserialize<HttpProxy>(json);
-
-            ClassicAssert.AreEqual(ProxyMode.System, proxy.Mode);
-            ClassicAssert.AreEqual(string.Empty, proxy.Address);
         }
     }
 }

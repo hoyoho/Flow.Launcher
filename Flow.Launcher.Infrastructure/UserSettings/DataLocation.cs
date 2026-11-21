@@ -49,7 +49,7 @@ namespace Flow.Launcher.Infrastructure.UserSettings
                 return true;
 
             // Velopack portable bundles ship a .portable marker next to current/.
-            // Older Squirrel portable packages already contain a UserData folder.
+            // An existing UserData folder also enables portable mode.
             return File.Exists(Path.Combine(Constant.ApplicationDirectory, VelopackPortableMarker))
                    || File.Exists(Path.Combine(Constant.ProgramDirectory, VelopackPortableMarker));
         }

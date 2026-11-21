@@ -10,7 +10,7 @@ namespace Flow.Launcher.Infrastructure.UserSettings
         Manual
     }
 
-    public class HttpProxy : IJsonOnDeserialized
+    public class HttpProxy
     {
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public ProxyMode Mode
@@ -58,12 +58,6 @@ namespace Flow.Launcher.Infrastructure.UserSettings
             }
         }
 
-        // Legacy fields kept only so old settings files deserialize cleanly;
-        // OnDeserialized migrates them into Mode/Address.
-        public bool Enabled { get; set; }
-        public string Server { get; set; }
-        public int Port { get; set; }
-
         private ProxyMode _mode = ProxyMode.System;
         private string _address = string.Empty;
         private string _userName;
@@ -72,19 +66,5 @@ namespace Flow.Launcher.Infrastructure.UserSettings
         public event Action Changed;
 
         private void OnPropertyChanged() => Changed?.Invoke();
-
-        public void OnDeserialized()
-        {
-            if (string.IsNullOrEmpty(Address) && !string.IsNullOrEmpty(Server) && Port > 0)
-            {
-                Address = $"http://{Server}:{Port}";
-                Mode = Enabled ? ProxyMode.Manual : ProxyMode.System;
-
-                // Clear migrated legacy values so they are not written back
-                Enabled = false;
-                Server = null;
-                Port = 0;
-            }
-        }
     }
 }
