@@ -57,10 +57,11 @@
             </ui:SettingsCard>
 
             <ui:SettingsCard Margin="0 4 0 0" Header="{DynamicResource password}">
-                <TextBox
+                <PasswordBox
+                    x:Name="ProxyPasswordBox"
                     Width="300"
                     IsEnabled="{Binding IsManual}"
-                    Text="{Binding Settings.Proxy.Password}" />
+                    PasswordChanged="ProxyPasswordBox_OnPasswordChanged" />
             </ui:SettingsCard>
 
             <ui:SettingsCard Margin="0 14 0 0" Header="{DynamicResource testProxy}">

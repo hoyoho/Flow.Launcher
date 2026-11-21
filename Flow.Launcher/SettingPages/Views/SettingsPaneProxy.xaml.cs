@@ -1,4 +1,5 @@
-﻿using System.Windows.Navigation;
+﻿using System.Windows;
+using System.Windows.Navigation;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Flow.Launcher.SettingPages.ViewModels;
 using Flow.Launcher.ViewModel;
@@ -26,6 +27,18 @@ public partial class SettingsPaneProxy
         {
             InitializeComponent();
         }
+
+        // PasswordBox.Password is not bindable, so keep it in sync manually.
+        ProxyPasswordBox.Password = _viewModel.Settings.Proxy.Password ?? string.Empty;
+
         base.OnNavigatedTo(e);
+    }
+
+    private void ProxyPasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel == null)
+            return;
+
+        _viewModel.Settings.Proxy.Password = ProxyPasswordBox.Password;
     }
 }
