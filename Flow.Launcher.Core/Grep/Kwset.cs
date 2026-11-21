@@ -48,7 +48,7 @@ namespace Flow.Launcher.Core.Grep
     /// When only one pattern is registered the search uses the Boyer-Moore
     /// algorithm; otherwise the Aho-Corasick automaton is used.
     /// </remarks>
-    public sealed class Kwset : IDisposable
+    public sealed class Kwset
     {
         private readonly Func<char, char> _trans;
         private readonly List<string> _patterns = new();
@@ -361,11 +361,6 @@ namespace Flow.Launcher.Core.Grep
                 throw new ArgumentNullException(nameof(text));
 
             return _useBm ? BoyerMooreSearch(text) : AhoCorasickSearch(text, longest);
-        }
-
-        public void Dispose()
-        {
-            // No unmanaged resources.
         }
     }
 }

@@ -59,8 +59,9 @@ namespace Flow.Launcher.ViewModel
         private ChannelWriter<ResultsForUpdate> _resultsUpdateChannelWriter;
         private Task _resultsViewUpdateTask;
 
-        // Grep pipeline for the current query (extracted from "| grep ..." in QueryText).
-        private List<GrepCommand> _currentGrepCommands;
+        // Grep pipelines keyed by the query's cancellation token, so results that
+        // arrive late from a previous query cannot be filtered by the new query.
+        private readonly ConcurrentDictionary<CancellationToken, List<GrepCommand>> _grepCommandsByQuery = new();
 
         private readonly IReadOnlyList<Result> _emptyResult = new List<Result>();
         private readonly IReadOnlyList<DialogJumpResult> _emptyDialogJumpResult = new List<DialogJumpResult>();
@@ -1546,15 +1547,11 @@ namespace Flow.Launcher.ViewModel
 
             // Extract "| grep ..." pipeline (if any) before sending the query to plugins.
             string effectiveQueryText = QueryText;
-            if (GrepCommand.TryExtractPipeGrepChain(QueryText, out var searchQuery, out var grepCommands))
+            GrepCommand.TryExtractPipeGrepChain(QueryText, out var searchQuery, out var grepCommands);
+            if (grepCommands is { Count: > 0 })
             {
                 effectiveQueryText = searchQuery;
-                _currentGrepCommands = grepCommands;
                 App.API.LogDebug(ClassName, $"Grep pipeline detected ({grepCommands.Count} stage(s)), searching for <{searchQuery}>");
-            }
-            else
-            {
-                _currentGrepCommands = null;
             }
 
             var query = await ConstructQueryAsync(effectiveQueryText, Settings.CustomShortcuts, Settings.BuiltinShortcuts);
@@ -1580,14 +1577,28 @@ namespace Flow.Launcher.ViewModel
             // Create a Guid for this update session so that we can filter out in progress checking
             var updateGuid = Guid.NewGuid();
 
+            var currentCancellationToken = default(CancellationToken);
+
             try
             {
                 _updateSource?.Dispose();
 
                 var currentUpdateSource = new CancellationTokenSource();
                 _updateSource = currentUpdateSource;
-                var currentCancellationToken = _updateSource.Token;
+                currentCancellationToken = _updateSource.Token;
                 _updateToken = currentCancellationToken;
+
+                if (grepCommands is { Count: > 0 })
+                {
+                    _grepCommandsByQuery[currentCancellationToken] = grepCommands;
+                }
+
+                // Drop grep state for superseded queries. Their results are discarded by token.
+                foreach (var staleToken in _grepCommandsByQuery.Keys)
+                {
+                    if (staleToken != currentCancellationToken)
+                        _grepCommandsByQuery.TryRemove(staleToken, out _);
+                }
 
                 ProgressBarVisibility = Visibility.Hidden;
 
@@ -2547,9 +2558,8 @@ namespace Flow.Launcher.ViewModel
                 }
             }
 
-            // Apply global grep pipeline (| grep ...) if present.
-            var grepCommands = _currentGrepCommands;
-            if (grepCommands != null && grepCommands.Count > 0)
+            // Apply the grep pipeline belonging to this query's token.
+            if (_grepCommandsByQuery.TryGetValue(token, out var grepCommands) && grepCommands.Count > 0)
             {
                 resultsForUpdates = ApplyGrepPipeline(resultsForUpdates, grepCommands);
             }
@@ -2589,56 +2599,53 @@ namespace Flow.Launcher.ViewModel
             for (int i = 0; i < flat.Count; i++)
                 matchFlags[i] = true;
 
-            int maxCount = 0;
             bool countOnly = false;
             bool onlyMatching = false;
-            int beforeCtx = 0, afterCtx = 0;
 
             foreach (var cmd in grepCommands)
             {
                 var opts = cmd.Matcher.Options;
-                if (opts.MaxCount > 0) maxCount = opts.MaxCount;
                 if (opts.CountOnly) countOnly = true;
                 if (opts.OnlyMatching) onlyMatching = true;
-                beforeCtx = Math.Max(beforeCtx, opts.BeforeContext);
-                afterCtx = Math.Max(afterCtx, opts.AfterContext);
 
+                // Match this stage only against rows still selected by previous stages.
+                var stageFlags = new bool[flat.Count];
                 int matched = 0;
                 for (int i = 0; i < flat.Count; i++)
                 {
                     if (!matchFlags[i]) continue;
 
+                    if (opts.MaxCount > 0 && matched >= opts.MaxCount)
+                        break;
+
                     string text = GetResultGrepText(flat[i].Result);
-                    bool isMatch = cmd.Matcher.IsMatch(text);
-
-                    if (isMatch)
+                    if (cmd.Matcher.IsMatch(text))
                     {
+                        stageFlags[i] = true;
                         matched++;
-                        if (maxCount > 0 && matched > maxCount)
-                            matchFlags[i] = false;
-                    }
-                    else
-                    {
-                        matchFlags[i] = false;
                     }
                 }
-            }
 
-            // Expand context (-A/-B/-C): mark neighbors of matches.
-            if (beforeCtx > 0 || afterCtx > 0)
-            {
-                var expanded = (bool[])matchFlags.Clone();
-                for (int i = 0; i < flat.Count; i++)
+                // Expand context (-A/-B/-C) for this stage only.
+                if (opts.BeforeContext > 0 || opts.AfterContext > 0)
                 {
-                    if (matchFlags[i])
+                    var expanded = (bool[])stageFlags.Clone();
+                    for (int i = 0; i < flat.Count; i++)
                     {
-                        int start = Math.Max(0, i - beforeCtx);
-                        int end = Math.Min(flat.Count - 1, i + afterCtx);
+                        if (!stageFlags[i]) continue;
+
+                        int start = Math.Max(0, i - opts.BeforeContext);
+                        int end = Math.Min(flat.Count - 1, i + opts.AfterContext);
                         for (int j = start; j <= end; j++)
-                            expanded[j] = true;
+                        {
+                            if (matchFlags[j])
+                                expanded[j] = true;
+                        }
                     }
+                    stageFlags = expanded;
                 }
-                matchFlags = expanded;
+
+                matchFlags = stageFlags;
             }
 
             // Rebuild results, grouped by plugin metadata.
@@ -2651,7 +2658,9 @@ namespace Flow.Launcher.ViewModel
 
                 if (onlyMatching)
                 {
-                    // Replace the title/subtitle with the matched portion.
+                    // Replace the title/subtitle with the matched portion on a clone so the
+                    // plugin-owned result is not modified.
+                    var displayResult = result.Clone();
                     var text = GetResultGrepText(result);
                     foreach (var cmd in grepCommands)
                     {
@@ -2661,12 +2670,14 @@ namespace Flow.Launcher.ViewModel
                             var matched = new System.Text.StringBuilder();
                             foreach (var m in matches)
                                 matched.Append(text, m.Offset, m.Length).Append(' ');
-                            result.Title = matched.ToString().TrimEnd();
-                            result.SubTitle = string.Empty;
-                            result.TitleHighlightData = null;
+                            displayResult.Title = matched.ToString().TrimEnd();
+                            displayResult.SubTitle = string.Empty;
+                            displayResult.TitleHighlightData = null;
                             break;
                         }
                     }
+
+                    result = displayResult;
                 }
 
                 if (!byPlugin.TryGetValue(metadata.ID, out var entry))

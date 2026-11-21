@@ -56,11 +56,7 @@ public partial class SettingsPaneProxyViewModel : BaseModel
             if (endpoint == null)
                 return "proxyAddressInvalid";
 
-            manualProxy = new WebProxy(new Uri($"{endpoint.Scheme}://{endpoint.Host}:{endpoint.Port}"), true);
-            var hasCredentials = !string.IsNullOrEmpty(Settings.Proxy.UserName)
-                                 && !string.IsNullOrEmpty(Settings.Proxy.Password);
-            if (hasCredentials)
-                manualProxy.Credentials = new NetworkCredential(Settings.Proxy.UserName, Settings.Proxy.Password);
+            manualProxy = ProxyResolver.CreateWebProxy(endpoint, Settings.Proxy.UserName, Settings.Proxy.Password);
         }
 
         try
@@ -75,8 +71,9 @@ public partial class SettingsPaneProxyViewModel : BaseModel
 
             return "proxyConnectFailed";
         }
-        catch
+        catch (Exception e)
         {
+            App.API.LogWarn(nameof(SettingsPaneProxyViewModel), $"Proxy test failed: {e.Message}");
             return "proxyConnectFailed";
         }
     }

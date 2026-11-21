@@ -84,9 +84,7 @@ namespace Flow.Launcher.Infrastructure.Http
                 return;
             }
 
-            var webProxy = new WebProxy(new Uri($"{endpoint.Scheme}://{endpoint.Host}:{endpoint.Port}"), true);
-            if (!string.IsNullOrEmpty(Proxy.UserName))
-                webProxy.Credentials = new NetworkCredential(Proxy.UserName, Proxy.Password);
+            var webProxy = ProxyResolver.CreateWebProxy(endpoint, Proxy.UserName, Proxy.Password);
 
             HttpClient.DefaultProxy = CurrentProxy = webProxy;
             Log.Debug(ClassName, $"Proxy <{endpoint.Scheme}://{endpoint.Host}:{endpoint.Port}> applied");

@@ -7,28 +7,21 @@ namespace Flow.Launcher.Infrastructure.UserSettings
     {
         public const string PortableFolderName = "UserData";
         public const string DeletionIndicatorFile = ".dead";
-        public static string PortableDataPath = Path.Combine(Constant.ProgramDirectory, PortableFolderName);
 
-        public static string RoamingDataPath =
+        /// <summary>
+        /// Marker file that <c>vpk</c> places next to the <c>current</c> directory in
+        /// portable bundles. It identifies portable packages without relying on the
+        /// install path, so Scoop/custom installs keep using roaming data.
+        /// </summary>
+        private const string VelopackPortableMarker = ".portable";
+
+        public static readonly string PortableDataPath = Path.Combine(Constant.ProgramDirectory, PortableFolderName);
+
+        public static readonly string RoamingDataPath =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FlowLauncher");
-
-        public static bool IsDevVersion => Constant.Version == "1.0.0";
 
         static DataLocation()
         {
-            if (!IsUnderPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    Constant.ProgramDirectory)
-                && !IsDevVersion)
-            {
-                try
-                {
-                    Directory.CreateDirectory(PortableDataPath);
-                }
-                catch (System.Exception)
-                {
-                }
-            }
-
             CacheDirectory = Path.Combine(DataDirectory(), Constant.Cache);
             SettingsDirectory = Path.Combine(DataDirectory(), Constant.Settings);
             PluginsDirectory = Path.Combine(DataDirectory(), Constant.Plugins);
@@ -48,11 +41,16 @@ namespace Flow.Launcher.Infrastructure.UserSettings
 
         public static bool PortableDataLocationInUse()
         {
-            if (Directory.Exists(PortableDataPath) &&
-                !File.Exists(Path.Combine(PortableDataPath, DeletionIndicatorFile)))
+            // Portable mode was explicitly disabled on this installation.
+            if (File.Exists(Path.Combine(PortableDataPath, DeletionIndicatorFile)))
+                return false;
+
+            if (Directory.Exists(PortableDataPath))
                 return true;
 
-            return false;
+            // Velopack portable bundles ship a .portable marker next to current/.
+            // Older Squirrel portable packages already contain a UserData folder.
+            return File.Exists(Path.Combine(Constant.ApplicationDirectory, VelopackPortableMarker));
         }
 
         public static string VersionLogDirectory => Path.Combine(LogDirectory, Constant.Version);
@@ -71,21 +69,5 @@ namespace Flow.Launcher.Infrastructure.UserSettings
         public const string PluginEnvironments = "Environments";
         public const string PluginDeleteFile = "NeedDelete.txt";
         public static readonly string PluginEnvironmentsPath;
-
-        private static bool IsUnderPath(string parentPath, string childPath)
-        {
-            var parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(parentPath));
-            var child = Path.GetFullPath(childPath);
-
-            if (string.Equals(parent, child, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            var relativePath = Path.GetRelativePath(parent, child);
-
-            return !string.IsNullOrEmpty(relativePath)
-                && !relativePath.Equals(".", StringComparison.Ordinal)
-                && !relativePath.StartsWith("..", StringComparison.Ordinal)
-                && !Path.IsPathRooted(relativePath);
-        }
     }
 }

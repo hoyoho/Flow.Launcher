@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace Flow.Launcher.Infrastructure.Http
@@ -59,6 +60,21 @@ namespace Flow.Launcher.Infrastructure.Http
                 return null;
 
             return new ProxyEndpoint(scheme, value, port);
+        }
+
+        /// <summary>
+        /// Creates the <see cref="WebProxy"/> used by both the real HTTP stack and the
+        /// proxy test button, so credentials and bypass rules stay identical.
+        /// </summary>
+        public static WebProxy CreateWebProxy(ProxyEndpoint endpoint, string userName, string password)
+        {
+            ArgumentNullException.ThrowIfNull(endpoint);
+
+            var webProxy = new WebProxy(new Uri($"{endpoint.Scheme}://{endpoint.Host}:{endpoint.Port}"), true);
+            if (!string.IsNullOrEmpty(userName))
+                webProxy.Credentials = new NetworkCredential(userName, password);
+
+            return webProxy;
         }
     }
 }

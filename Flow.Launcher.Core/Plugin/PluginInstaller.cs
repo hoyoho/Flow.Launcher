@@ -8,6 +8,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using Flow.Launcher.Infrastructure;
+using Flow.Launcher.Infrastructure.Logger;
 using Flow.Launcher.Infrastructure.UserSettings;
 using Flow.Launcher.Plugin;
 using Version = SemanticVersioning.Version;
@@ -28,23 +30,43 @@ public static class PluginInstaller
     /// <summary>
     /// IDs of the plugins shipped with the source code (built-in plugins).
     /// They are excluded from plugin updates, since they are updated together with the application itself.
+    /// Loaded from the preinstalled plugin manifests so this list cannot drift from plugin.json.
     /// </summary>
-    public static readonly HashSet<string> BuiltInPluginIds = new(StringComparer.OrdinalIgnoreCase)
+    public static readonly HashSet<string> BuiltInPluginIds = LoadBuiltInPluginIds();
+
+    private static HashSet<string> LoadBuiltInPluginIds()
     {
-        "995D9987EFE3485FA2C10DB83197EBA8", // Clipboard Snippets
-        "5043CETYU6A748679OPA02D27D99677A", // Windows Settings
-        "565B73353DBF4806919830B9202EE3BF", // Web Searches
-        "0308FD86DE0A4DEE8D62B9B535370992", // URL
-        "CEA08895D2544B019B2E9C5009600DF4", // System Commands
-        "D409510CD0D2481F853690A07E6DC426", // Shell
-        "791FC278BA414111B8D1886DFE447410", // Program
-        "b64d0a79-329a-48b0-b53f-d658318a1bf6", // Process Killer
-        "9f8f9b14-2518-4907-b211-35ab6290dee7", // Plugins Manager
-        "6A122269676E40EB86EB543B945932B9", // Plugin Indicator
-        "CEA0FDFC6D3B4085823D60DC76F28855", // Calculator
-        "0ECADE17459B49F587BF81DC3A125110", // Browser Bookmarks
-        "572be03c74c642baae319fc283e561a8", // Explorer
-    };
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            if (!Directory.Exists(Constant.PreinstalledDirectory))
+                return ids;
+
+            foreach (var manifestPath in Directory.EnumerateFiles(
+                         Constant.PreinstalledDirectory, "plugin.json", SearchOption.AllDirectories))
+            {
+                using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                if (manifest.RootElement.TryGetProperty("ID", out var id) &&
+                    id.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrEmpty(id.GetString()))
+                {
+                    ids.Add(id.GetString());
+                }
+            }
+
+            if (ids.Count == 0)
+            {
+                Log.Warn(ClassName, "No built-in plugin manifests were found; built-in plugins may be offered as updates");
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warn(ClassName, $"Failed to read built-in plugin manifests: {e.Message}");
+        }
+
+        return ids;
+    }
 
     /// <summary>
     /// Installs a plugin and restarts the application if required by settings. Prompts user for confirmation and handles download if needed.

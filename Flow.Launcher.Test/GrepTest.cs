@@ -128,6 +128,13 @@ namespace Flow.Launcher.Test
         }
 
         [Test]
+        public void GrepCommand_InvalidRegex_IsRejected()
+        {
+            Assert.That(GrepCommand.TryParse("[z-a]", out var cmd), Is.False);
+            Assert.That(cmd, Is.Null);
+        }
+
+        [Test]
         public void GrepCommand_ParseSimple()
         {
             Assert.That(GrepCommand.TryParse("hello", out var cmd), Is.True);

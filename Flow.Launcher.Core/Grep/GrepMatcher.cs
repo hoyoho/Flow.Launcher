@@ -121,9 +121,14 @@ namespace Flow.Launcher.Core.Grep
             }
         }
 
+        private static readonly TimeSpan RegexMatchTimeout = TimeSpan.FromMilliseconds(250);
+
         private static Regex CompileRegex(IList<string> patterns, GrepOptions options)
         {
-            var opts = RegexOptions.Compiled | RegexOptions.CultureInvariant;
+            // Do not use RegexOptions.Compiled: these matchers are created per query
+            // and short-lived, so compilation costs more than it saves. The timeout
+            // bounds pathological user-supplied patterns.
+            var opts = RegexOptions.CultureInvariant;
             if (options.IgnoreCase)
                 opts |= RegexOptions.IgnoreCase;
 
@@ -145,7 +150,7 @@ namespace Flow.Launcher.Core.Grep
                     pattern = @"(?:(?<=^|\W)" + pattern + @"(?=\W|$))";
             }
 
-            return new Regex(pattern, opts);
+            return new Regex(pattern, opts, RegexMatchTimeout);
         }
 
         /// <summary>
@@ -273,11 +278,19 @@ namespace Flow.Launcher.Core.Grep
             }
             else
             {
-                foreach (Match m in _regex.Matches(text))
+                try
                 {
-                    if (m.Length == 0)
-                        continue;
-                    matches.Add(new GrepMatch(m.Index, m.Length));
+                    foreach (Match m in _regex.Matches(text))
+                    {
+                        if (m.Length == 0)
+                            continue;
+                        matches.Add(new GrepMatch(m.Index, m.Length));
+                    }
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Treat a pathological pattern as matching nothing instead of
+                    // failing the whole query.
                 }
             }
 
@@ -322,7 +335,14 @@ namespace Flow.Launcher.Core.Grep
                 }
                 else
                 {
-                    matched = _regex.IsMatch(text);
+                    try
+                    {
+                        matched = _regex.IsMatch(text);
+                    }
+                    catch (RegexMatchTimeoutException)
+                    {
+                        matched = false;
+                    }
                 }
                 return _options.Invert ? !matched : matched;
             }
