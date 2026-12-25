@@ -7,11 +7,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using Flow.Launcher.Infrastructure;
+using Flow.Launcher.Core.Configuration;
 using Flow.Launcher.Infrastructure.Logger;
 using Flow.Launcher.Infrastructure.UserSettings;
 using Flow.Launcher.Plugin;
-using Flow.Launcher.Plugin.SharedCommands;
 using Velopack;
 using Velopack.Locators;
 using Velopack.Sources;
@@ -64,21 +63,15 @@ namespace Flow.Launcher.Core
 
                 await updateManager.DownloadUpdatesAsync(newUpdateInfo).ConfigureAwait(false);
 
-                if (DataLocation.PortableDataLocationInUse())
-                {
-                    var targetDestination = Path.Combine(RootAppDir(), DataLocation.PortableFolderName);
-                    FilesFolders.CopyAll(DataLocation.PortableDataPath, targetDestination, (s) => _api.ShowMsgBox(s));
-                    if (!FilesFolders.VerifyBothFolderFilesEqual(DataLocation.PortableDataPath, targetDestination,
-                            (s) => _api.ShowMsgBox(s)))
-                        _api.ShowMsgBox(Localize.update_flowlauncher_fail_moving_portable_user_profile_data(DataLocation.PortableDataPath, targetDestination));
-                }
-
                 var newVersionTips = NewVersionTips(newRelease.Version.ToNormalizedString());
+                var restartNow = _api.ShowMsgBox(newVersionTips, Localize.update_flowlauncher_new_update(),
+                    MessageBoxButton.YesNo) == MessageBoxResult.Yes;
 
-                _api.LogInfo(ClassName, $"Update success:{newVersionTips}");
+                if (DataLocation.PortableDataLocationInUse() && !TryStagePortableData())
+                    return;
 
-                if (_api.ShowMsgBox(newVersionTips, Localize.update_flowlauncher_new_update(),
-                        MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                _api.LogInfo(ClassName, $"Applying update: {newVersionTips}");
+                if (restartNow)
                 {
                     updateManager.ApplyUpdatesAndRestart(newRelease);
                 }
@@ -110,6 +103,24 @@ namespace Flow.Launcher.Core
             }
         }
 
+        private bool TryStagePortableData()
+        {
+            var source = DataLocation.PortableDataPath;
+            var destination = Path.Combine(CurrentLocator().RootAppDir!, DataLocation.PortableFolderName);
+            try
+            {
+                _api.SaveAppAllSettings();
+                PortableData.Copy(source, destination);
+                return true;
+            }
+            catch (Exception e)
+            {
+                _api.LogException(ClassName, $"Failed to stage portable user data from {source} to {destination}", e);
+                _api.ShowMsgError(Localize.update_flowlauncher_fail(), e.Message);
+                return false;
+            }
+        }
+
         public static void RecoverPortableData()
         {
             try
@@ -117,12 +128,8 @@ namespace Flow.Launcher.Core
                 var locator = CurrentLocator();
                 var stagedPortableDataPath = Path.Combine(locator.RootAppDir!, DataLocation.PortableFolderName);
 
-                if (!Directory.Exists(stagedPortableDataPath))
-                    return;
-
-                FilesFolders.CopyAll(stagedPortableDataPath,
-                    Path.Combine(locator.AppContentDir!, DataLocation.PortableFolderName), null);
-                Directory.Delete(stagedPortableDataPath, true);
+                PortableData.Restore(stagedPortableDataPath,
+                    Path.Combine(locator.AppContentDir!, DataLocation.PortableFolderName));
             }
             catch (Exception e)
             {
@@ -136,11 +143,6 @@ namespace Flow.Launcher.Core
                 return VelopackLocator.Current;
 
             return VelopackLocator.CreateDefaultForPlatform();
-        }
-
-        private static string RootAppDir()
-        {
-            return CurrentLocator().RootAppDir ?? Constant.RootDirectory;
         }
 
         private static string NewVersionTips(string version)

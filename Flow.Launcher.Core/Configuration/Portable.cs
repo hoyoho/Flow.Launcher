@@ -74,13 +74,13 @@ namespace Flow.Launcher.Core.Configuration
 
         public void MoveUserDataFolder(string fromLocation, string toLocation)
         {
-            FilesFolders.CopyAll(fromLocation, toLocation, (s) => PublicApi.Instance.ShowMsgBox(s));
-            VerifyUserDataAfterMove(fromLocation, toLocation);
+            PublicApi.Instance.SaveAppAllSettings();
+            PortableData.Copy(fromLocation, toLocation);
         }
 
         public void VerifyUserDataAfterMove(string fromLocation, string toLocation)
         {
-            FilesFolders.VerifyBothFolderFilesEqual(fromLocation, toLocation, (s) => PublicApi.Instance.ShowMsgBox(s));
+            PortableData.Verify(fromLocation, toLocation);
         }
 
         public void CreateShortcuts()

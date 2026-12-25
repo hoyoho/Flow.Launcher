@@ -26,6 +26,18 @@ namespace Flow.Launcher.Plugin.SharedCommands
         /// <param name="messageBoxExShow"></param>
         public static void CopyAll(this string sourcePath, string targetPath, Func<string, MessageBoxResult> messageBoxExShow = null)
         {
+            CopyDirectory(sourcePath, targetPath, messageBoxExShow, throwOnError: false);
+        }
+
+        // A caller that owns the destination can roll back the entire copy on failure.
+        internal static void CopyAllOrThrow(string sourcePath, string targetPath)
+        {
+            CopyDirectory(sourcePath, targetPath, null, throwOnError: true);
+        }
+
+        private static void CopyDirectory(string sourcePath, string targetPath,
+            Func<string, MessageBoxResult> messageBoxExShow, bool throwOnError)
+        {
             // Get the subdirectories for the specified directory.
             DirectoryInfo dir = new DirectoryInfo(sourcePath);
 
@@ -57,10 +69,10 @@ namespace Flow.Launcher.Plugin.SharedCommands
                 foreach (DirectoryInfo subdir in dirs)
                 {
                     string temppath = Path.Combine(targetPath, subdir.Name);
-                    CopyAll(subdir.FullName, temppath, messageBoxExShow);
+                    CopyDirectory(subdir.FullName, temppath, messageBoxExShow, throwOnError);
                 }
             }
-            catch (Exception)
+            catch (Exception) when (!throwOnError)
             {
 #if DEBUG
                 throw;
