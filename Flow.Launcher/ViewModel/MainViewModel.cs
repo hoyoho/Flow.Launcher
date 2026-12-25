@@ -40,10 +40,7 @@ namespace Flow.Launcher.ViewModel
         private Query _lastQuery;
         private bool _previousIsHomeQuery;
         private readonly ConcurrentDictionary<Guid, Query> _progressQueryDict = new(); // Used for QueryResultAsync
-        // Publish the query, its cancellation token and its filter together for
-        // plugin events that can arrive on a different thread.
-        private sealed record ActiveQuery(Query Query, CancellationToken Token, GrepResultSet Grep);
-        private ActiveQuery _activeQuery;
+        private volatile ActiveQuery _activeQuery;
         private string _queryTextBeforeLeaveResults;
         private string _ignoredQueryText; // Used to ignore query text change when switching between context menu and query results
 
@@ -58,10 +55,10 @@ namespace Flow.Launcher.ViewModel
 
         private CancellationTokenSource _updateSource; // Used to cancel old query flows
 
-        private ChannelWriter<ResultsForUpdate> _resultsUpdateChannelWriter;
+        private ChannelWriter<ResultUpdate> _resultsUpdateChannelWriter;
         private Task _resultsViewUpdateTask;
 
-        private bool _lastResultsUsedGrep;
+        private CancellationToken? _lastFilteredToken;
 
         private readonly IReadOnlyList<Result> _emptyResult = new List<Result>();
         private readonly IReadOnlyList<DialogJumpResult> _emptyDialogJumpResult = new List<DialogJumpResult>();
@@ -73,6 +70,17 @@ namespace Flow.Launcher.ViewModel
         };
 
         private bool _taskbarShownByFlow = false;
+
+        // Filter edits share the original query, token and scored results. Only
+        // the result channel reader accesses the cached plugin batches.
+        private sealed record ActiveQuery(Query Query, CancellationToken Token, bool IsDialogJump,
+            IReadOnlyList<GrepCommand> Commands)
+        {
+            internal GrepResultSet Results { get; } = new();
+        }
+
+        // A filter edit requests a refresh without submitting another plugin batch.
+        private readonly record struct ResultUpdate(CancellationToken Token, ResultsForUpdate? Batch = null);
 
         private sealed record ResultsQuerySelection(
             ResultsViewModel Source,
@@ -214,7 +222,7 @@ namespace Flow.Launcher.ViewModel
 
         private void RegisterViewUpdate()
         {
-            var resultUpdateChannel = Channel.CreateUnbounded<ResultsForUpdate>();
+            var resultUpdateChannel = Channel.CreateUnbounded<ResultUpdate>();
             _resultsUpdateChannelWriter = resultUpdateChannel.Writer;
             _resultsViewUpdateTask =
                 Task.Run(UpdateActionAsync).ContinueWith(continueAction,
@@ -229,37 +237,39 @@ namespace Flow.Launcher.ViewModel
                 while (await channelReader.WaitToReadAsync())
                 {
                     await Task.Delay(20);
-                    while (channelReader.TryRead(out var item))
+                    CancellationToken? filterRefresh = null;
+                    while (channelReader.TryRead(out var update))
                     {
-                        if (!item.Token.IsCancellationRequested)
+                        if (update.Token.IsCancellationRequested)
+                            continue;
+
+                        if (update.Batch is not { } item)
                         {
-                            // A query can be superseded while the channel is being drained.
-                            if (queue.Count > 0 && queue.Values.First().Token != item.Token)
-                                queue.Clear();
-
-                            // Indicate if to clear existing results so to show only ones from plugins with action keywords
-                            var query = item.Query;
-                            var currentIsHomeQuery = query.IsHomeQuery;
-                            var shouldClearExistingResults = _lastResultsUsedGrep ||
-                                ShouldClearExistingResultsForQuery(query, currentIsHomeQuery);
-                            _lastQuery = item.Query;
-                            _previousIsHomeQuery = currentIsHomeQuery;
-
-                            // If the queue already has the item, we need to pass the shouldClearExistingResults flag
-                            if (queue.TryGetValue(item.ID, out var existingItem))
-                            {
-                                item.ShouldClearExistingResults = shouldClearExistingResults || existingItem.ShouldClearExistingResults;
-                            }
-                            else
-                            {
-                                item.ShouldClearExistingResults = shouldClearExistingResults;
-                            }
-
-                            queue[item.ID] = item;
+                            filterRefresh = update.Token;
+                            continue;
                         }
+
+                        // A query can be superseded while the channel is being drained.
+                        if (queue.Count > 0 && queue.Values.First().Token != item.Token)
+                            queue.Clear();
+
+                        var query = item.Query;
+                        var currentIsHomeQuery = query.IsHomeQuery;
+                        var shouldClearExistingResults = _lastFilteredToken.HasValue ||
+                            ShouldClearExistingResultsForQuery(query, currentIsHomeQuery);
+                        _lastQuery = query;
+                        _previousIsHomeQuery = currentIsHomeQuery;
+
+                        // Preserve the clear flag if the plugin has updated twice in this batch.
+                        item.ShouldClearExistingResults = shouldClearExistingResults ||
+                            (queue.TryGetValue(item.ID, out var existing) && existing.ShouldClearExistingResults);
+                        queue[item.ID] = item;
                     }
 
-                    UpdateResultView(queue.Values);
+                    if (queue.Count > 0 && !queue.Values.First().Token.IsCancellationRequested)
+                        UpdateResultView(queue.Values);
+                    else if (filterRefresh is { } token && _activeQuery is { } active && active.Token == token)
+                        RefreshFilteredResults(active, reSelect: true);
                     queue.Clear();
                 }
 
@@ -294,7 +304,7 @@ namespace Flow.Launcher.ViewModel
 
                 // Two grep pipelines may have the same search text. A tokenless
                 // update from the earlier query must not replace the newer results.
-                if (active.Grep != null && !ReferenceEquals(e.Query, active.Query) && e.Token != active.Token)
+                if (active.Commands != null && !ReferenceEquals(e.Query, active.Query) && e.Token != active.Token)
                     return;
 
                 var token = active.Token;
@@ -323,8 +333,8 @@ namespace Flow.Launcher.ViewModel
 
                 App.API.LogDebug(ClassName, $"Update results for plugin <{pair.Metadata.Name}>");
 
-                if (!_resultsUpdateChannelWriter.TryWrite(new ResultsForUpdate(resultsCopy, pair.Metadata, e.Query,
-                    token)))
+                if (!_resultsUpdateChannelWriter.TryWrite(new ResultUpdate(token,
+                    new ResultsForUpdate(resultsCopy, pair.Metadata, e.Query, token))))
                 {
                     App.API.LogError(ClassName, "Unable to add item to Result Update Queue");
                 }
@@ -1343,7 +1353,7 @@ namespace Flow.Launcher.ViewModel
 
         public void QueryResults()
         {
-            _ = QueryResultsAsync(false);
+            _ = QueryResultsAsync(false, forceRefresh: true);
         }
 
         public void Query(bool searchDelay, bool isReQuery = false)
@@ -1550,8 +1560,34 @@ namespace Flow.Launcher.ViewModel
             _history.UpdateIcoPathAbsolute();
         }
 
-        private async Task QueryResultsAsync(bool searchDelay, bool isReQuery = false, bool reSelect = true)
+        private bool TryUpdateGrep(string searchQuery, IReadOnlyList<GrepCommand> commands)
         {
+            var active = _activeQuery;
+            if (active == null || active.Token.IsCancellationRequested || active.IsDialogJump != _isDialogJump ||
+                (commands == null && active.Commands == null) || active.Query.OriginalQuery?.Trim() != searchQuery?.Trim())
+                return false;
+
+            // Keep the existing plugin requests alive, including late results.
+            // Editing a partial stage must not reset selection or redraw the list.
+            var previous = active.Commands ?? [];
+            var current = commands ?? [];
+            var changed = !previous.Select(c => c.RawCommand).SequenceEqual(current.Select(c => c.RawCommand));
+            if (changed || active.Commands == null || commands == null)
+                _activeQuery = active with { Commands = commands };
+
+            if (changed)
+                _resultsUpdateChannelWriter.TryWrite(new ResultUpdate(active.Token));
+
+            return true;
+        }
+
+        private async Task QueryResultsAsync(bool searchDelay, bool isReQuery = false, bool reSelect = true,
+            bool forceRefresh = false)
+        {
+            GrepCommand.TryExtractPipeGrepChain(QueryText, out var searchQuery, out var grepCommands);
+            if (!isReQuery && !forceRefresh && TryUpdateGrep(searchQuery, grepCommands))
+                return;
+
             _updateSource?.Cancel();
             _updateSource?.Dispose();
             _updateSource = new CancellationTokenSource();
@@ -1560,16 +1596,7 @@ namespace Flow.Launcher.ViewModel
 
             App.API.LogDebug(ClassName, $"Start query with text: <{QueryText}>");
 
-            // Extract "| grep ..." pipeline (if any) before sending the query to plugins.
-            string effectiveQueryText = QueryText;
-            GrepCommand.TryExtractPipeGrepChain(QueryText, out var searchQuery, out var grepCommands);
-            if (grepCommands is { Count: > 0 })
-            {
-                effectiveQueryText = searchQuery;
-                App.API.LogDebug(ClassName, $"Grep pipeline detected ({grepCommands.Count} stage(s)), searching for <{searchQuery}>");
-            }
-
-            var query = await ConstructQueryAsync(effectiveQueryText, Settings.CustomShortcuts,
+            var query = await ConstructQueryAsync(searchQuery, Settings.CustomShortcuts,
                 Settings.BuiltinShortcuts, currentCancellationToken);
             if (currentCancellationToken.IsCancellationRequested) return;
 
@@ -1596,12 +1623,10 @@ namespace Flow.Launcher.ViewModel
 
             try
             {
-                var grep = grepCommands is { Count: > 0 } ? new GrepResultSet(grepCommands) : null;
-
                 ProgressBarVisibility = Visibility.Hidden;
 
                 _progressQueryDict.TryAdd(updateGuid, query);
-                _activeQuery = new ActiveQuery(query, currentCancellationToken, grep);
+                _activeQuery = new ActiveQuery(query, currentCancellationToken, currentIsDialogJump, grepCommands);
 
                 // Switch to ThreadPool thread
                 await TaskScheduler.Default;
@@ -1792,8 +1817,8 @@ namespace Flow.Launcher.ViewModel
 
                 App.API.LogDebug(ClassName, $"Update results for plugin <{plugin.Metadata.Name}>");
 
-                if (!_resultsUpdateChannelWriter.TryWrite(new ResultsForUpdate(resultsCopy, plugin.Metadata, query,
-                    token, reSelect)))
+                if (!_resultsUpdateChannelWriter.TryWrite(new ResultUpdate(token,
+                    new ResultsForUpdate(resultsCopy, plugin.Metadata, query, token, reSelect))))
                 {
                     App.API.LogError(ClassName, "Unable to add item to Result Update Queue");
                 }
@@ -1808,8 +1833,8 @@ namespace Flow.Launcher.ViewModel
 
                 App.API.LogDebug(ClassName, $"Update results for history");
 
-                if (!_resultsUpdateChannelWriter.TryWrite(new ResultsForUpdate(results, _historyMetadata, query,
-                    token, reSelect)))
+                if (!_resultsUpdateChannelWriter.TryWrite(new ResultUpdate(token,
+                    new ResultsForUpdate(results, _historyMetadata, query, token, reSelect))))
                 {
                     App.API.LogError(ClassName, "Unable to add item to Result Update Queue");
                 }
@@ -2547,20 +2572,29 @@ namespace Flow.Launcher.ViewModel
             if (token.IsCancellationRequested || (active != null && active.Token != token))
                 return;
 
-            var grep = active?.Grep;
-            if (grep == null)
+            active?.Results.Update(resultsForUpdates);
+            if (active == null || (active.Commands is not { Count: > 0 } && _lastFilteredToken != token))
             {
-                _lastResultsUsedGrep = false;
+                _lastFilteredToken = null;
                 Results.AddResults(resultsForUpdates, token, reSelect);
                 return;
             }
 
-            // Only incoming results are scored above. Refilter the entire query
-            // without applying priority or selection bonuses to older rows again.
-            var filtered = grep.Apply(resultsForUpdates);
-            if (token.IsCancellationRequested) return;
+            RefreshFilteredResults(active, reSelect);
+        }
 
-            if (grep.CountOnly)
+        private void RefreshFilteredResults(ActiveQuery active, bool reSelect)
+        {
+            if (active.Token.IsCancellationRequested || !active.Results.HasResults)
+                return;
+
+            // Reuse the original scored rows even when the filter is removed.
+            var filtered = active.Results.Apply(active.Commands, active.Token);
+            if (active.Token.IsCancellationRequested ||
+                (active.Commands is { Count: > 0 } && !ReferenceEquals(active, _activeQuery)))
+                return;
+
+            if (active.Commands?.Any(c => c.Matcher.Options.CountOnly) == true)
             {
                 filtered = [new Result
                 {
@@ -2570,8 +2604,8 @@ namespace Flow.Launcher.ViewModel
                 }];
             }
 
-            _lastResultsUsedGrep = true;
-            Results.ReplaceResults(filtered, token, reSelect);
+            _lastFilteredToken = active.Commands is { Count: > 0 } ? active.Token : null;
+            Results.ReplaceResults(filtered, active.Token, reSelect);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "<Pending>")]

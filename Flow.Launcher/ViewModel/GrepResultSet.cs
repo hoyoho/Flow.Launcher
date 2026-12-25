@@ -11,25 +11,31 @@ namespace Flow.Launcher.ViewModel;
 /// The result channel has one reader. Keep each plugin's latest scored results
 /// for this query so the pipeline sees the same input regardless of batch timing.
 /// </summary>
-internal sealed class GrepResultSet(IReadOnlyList<GrepCommand> commands)
+internal sealed class GrepResultSet
 {
     private readonly Dictionary<string, IReadOnlyList<Result>> _resultsByPlugin = new();
-    private readonly GrepMatcher _onlyMatching = commands.LastOrDefault(c => c.Matcher.Options.OnlyMatching)?.Matcher;
+    private List<Result> _rankedResults;
 
-    internal bool CountOnly { get; } = commands.Any(c => c.Matcher.Options.CountOnly);
+    internal bool HasResults => _resultsByPlugin.Count > 0;
 
-    internal List<Result> Apply(ICollection<ResultsForUpdate> updates)
+    internal void Update(ICollection<ResultsForUpdate> updates)
     {
-        var token = updates.First().Token;
         foreach (var update in updates)
             _resultsByPlugin[update.ID] = update.Results;
+        _rankedResults = null;
+    }
 
+    internal List<Result> Apply(IReadOnlyList<GrepCommand> commands, CancellationToken token)
+    {
         // Use the visible ranking for -m and context. Ties must not depend on
         // which plugin happened to finish first.
-        var results = _resultsByPlugin.OrderBy(p => p.Key, StringComparer.Ordinal)
+        var results = _rankedResults ??= _resultsByPlugin.OrderBy(p => p.Key, StringComparer.Ordinal)
             .SelectMany(p => p.Value)
             .OrderByDescending(result => result.Score)
             .ToList();
+
+        if (commands is not { Count: > 0 })
+            return results;
 
         foreach (var command in commands)
         {
@@ -39,10 +45,11 @@ internal sealed class GrepResultSet(IReadOnlyList<GrepCommand> commands)
             results = Filter(results, command.Matcher, token);
         }
 
-        if (_onlyMatching != null && !CountOnly)
+        var onlyMatching = commands.LastOrDefault(c => c.Matcher.Options.OnlyMatching)?.Matcher;
+        if (onlyMatching != null && !commands.Any(c => c.Matcher.Options.CountOnly))
         {
             for (var i = 0; i < results.Count && !token.IsCancellationRequested; i++)
-                results[i] = ShowMatchingText(results[i]);
+                results[i] = ShowMatchingText(results[i], onlyMatching);
         }
 
         return results;
@@ -74,10 +81,10 @@ internal sealed class GrepResultSet(IReadOnlyList<GrepCommand> commands)
         return filtered;
     }
 
-    private Result ShowMatchingText(Result result)
+    private static Result ShowMatchingText(Result result, GrepMatcher matcher)
     {
         var text = GetText(result);
-        var matches = _onlyMatching.Matches(text);
+        var matches = matcher.Matches(text);
         if (matches.Count == 0)
             return result;
 

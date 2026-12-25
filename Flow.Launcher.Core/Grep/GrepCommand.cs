@@ -35,7 +35,8 @@ namespace Flow.Launcher.Core.Grep
         /// The part of the query before the first "| grep", to be sent to plugins.
         /// </param>
         /// <param name="grepCommands">
-        /// The list of parsed grep commands, in pipeline order.
+        /// Null for an ordinary query, empty while typing the first stage, or the
+        /// completed commands in pipeline order.
         /// </param>
         /// <returns>True if at least one grep stage was found.</returns>
         public static bool TryExtractPipeGrepChain(string query, out string searchQuery, out List<GrepCommand> grepCommands)
@@ -43,7 +44,7 @@ namespace Flow.Launcher.Core.Grep
             searchQuery = query;
             grepCommands = null;
 
-            if (string.IsNullOrEmpty(query))
+            if (string.IsNullOrEmpty(query) || !query.Contains('|'))
                 return false;
 
             // Split on " | grep " (pipe with grep keyword).
@@ -58,11 +59,10 @@ namespace Flow.Launcher.Core.Grep
             for (int i = 1; i < stages.Count; i++)
             {
                 var raw = stages[i].Trim();
-                if (string.IsNullOrEmpty(raw))
-                    continue;
+                if (!TryParse(raw, out var command))
+                    break;
 
-                if (TryParse(raw, out var command))
-                    grepCommands.Add(command);
+                grepCommands.Add(command);
             }
 
             return grepCommands.Count > 0;
@@ -87,31 +87,29 @@ namespace Flow.Launcher.Core.Grep
                     continue;
                 }
 
-                // Check for "| grep" (case-insensitive, allowing spaces).
+                // A trailing partial keyword belongs to the filter being edited.
+                // Other pipe expressions are passed through to the plugin.
                 if (query[i] == '|')
                 {
                     int j = i + 1;
                     while (j < query.Length && char.IsWhiteSpace(query[j]))
                         j++;
 
-                    if (j + 4 <= query.Length &&
-                        (query[j] == 'g' || query[j] == 'G') &&
-                        (query[j + 1] == 'r' || query[j + 1] == 'R') &&
-                        (query[j + 2] == 'e' || query[j + 2] == 'E') &&
-                        (query[j + 3] == 'p' || query[j + 3] == 'P'))
+                    var remaining = query.AsSpan(j);
+                    if (remaining.Length < 4 && "grep".AsSpan().StartsWith(remaining, StringComparison.OrdinalIgnoreCase))
                     {
-                        // Ensure "grep" is a whole word (followed by space/end or another pipe).
-                        bool wholeWord = j + 4 >= query.Length ||
-                                         char.IsWhiteSpace(query[j + 4]) ||
-                                         query[j + 4] == '|';
+                        result.Add(current.ToString());
+                        current.Clear();
+                        break;
+                    }
 
-                        if (wholeWord)
-                        {
-                            result.Add(current.ToString());
-                            current.Clear();
-                            i = j + 4; // skip "grep"
-                            continue;
-                        }
+                    if (remaining.StartsWith("grep", StringComparison.OrdinalIgnoreCase) &&
+                        (remaining.Length == 4 || char.IsWhiteSpace(remaining[4]) || remaining[4] == '|'))
+                    {
+                        result.Add(current.ToString());
+                        current.Clear();
+                        i = j + 4;
+                        continue;
                     }
                 }
 
@@ -139,7 +137,7 @@ namespace Flow.Launcher.Core.Grep
 
             // Tokenize: split on whitespace, respecting quotes.
             var tokens = Tokenize(commandText);
-            if (tokens.Count == 0)
+            if (tokens == null || tokens.Count == 0)
                 return false;
 
             bool expectArg = false;
@@ -155,6 +153,9 @@ namespace Flow.Launcher.Core.Grep
                     expectArg = false;
                     continue;
                 }
+
+                if (token == "-" && i == tokens.Count - 1)
+                    return false;
 
                 if (token.StartsWith("-") && token.Length > 1)
                 {
@@ -204,7 +205,7 @@ namespace Flow.Launcher.Core.Grep
                 return false;
             }
 
-            if (patterns.Count == 0)
+            if (patterns.Count == 0 || patterns.Contains(string.Empty))
                 return false;
 
             try
@@ -366,6 +367,9 @@ namespace Flow.Launcher.Core.Grep
                     else current.Append(c);
                 }
             }
+
+            if (inSingle || inDouble)
+                return null;
 
             if (current.Length > 0)
                 tokens.Add(current.ToString());

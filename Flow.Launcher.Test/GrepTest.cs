@@ -173,6 +173,50 @@ namespace Flow.Launcher.Test
         }
 
         [Test]
+        public void GrepCommand_EditingKeepsTheBaseQueryUntilTheFirstPatternCharacter()
+        {
+            const string query = "vllm-ascend";
+            const string suffix = " | grep -i github";
+            for (int i = 2; i <= suffix.Length; i++)
+            {
+                var input = query + suffix[..i];
+                var found = GrepCommand.TryExtractPipeGrepChain(input, out var search, out var commands);
+                Assert.That(search, Is.EqualTo(query), input);
+                Assert.That(found, Is.EqualTo(i > suffix.IndexOf("github", System.StringComparison.Ordinal)), input);
+                Assert.That(commands, Has.Count.EqualTo(found ? 1 : 0), input);
+                if (found)
+                    Assert.That(commands[0].Matcher.IsMatch("GitHub"), Is.True, input);
+            }
+        }
+
+        [TestCase("|")]
+        [TestCase("| Gr")]
+        [TestCase("| grep -")]
+        [TestCase("| grep -m")]
+        [TestCase("| grep -i \"git")]
+        [TestCase("| grep [")]
+        [TestCase("| grep --regexp=")]
+        public void GrepCommand_IncompleteSecondStageKeepsTheFirst(string suffix)
+        {
+            Assert.That(GrepCommand.TryExtractPipeGrepChain("query | grep -i github " + suffix,
+                out var search, out var commands), Is.True);
+            Assert.That(search, Is.EqualTo("query"));
+            Assert.That(commands, Has.Count.EqualTo(1));
+            Assert.That(commands[0].Matcher.IsMatch("GitHub"), Is.True);
+        }
+
+        [TestCase("foo | sort")]
+        [TestCase("foo | grepper")]
+        [TestCase("foo \\|")]
+        [TestCase("foo \\| grep -i github")]
+        public void GrepCommand_LiteralPipesStayInThePluginQuery(string input)
+        {
+            Assert.That(GrepCommand.TryExtractPipeGrepChain(input, out var search, out var commands), Is.False);
+            Assert.That(search, Is.EqualTo(input));
+            Assert.That(commands, Is.Null);
+        }
+
+        [Test]
         public void GrepCommand_EscapedPipe()
         {
             bool found = GrepCommand.TryExtractPipeGrepChain("a \\| b | grep foo",
