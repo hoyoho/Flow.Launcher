@@ -8,7 +8,7 @@ using System.Windows;
 using Flow.Launcher.Infrastructure.Logger;
 
 // http://blogs.microsoft.co.il/arik/2010/05/28/wpf-single-instance-application/
-// modified to allow single instace restart
+// modified to allow single instance restart
 namespace Flow.Launcher.Helper
 {
     public interface ISingleInstanceApp

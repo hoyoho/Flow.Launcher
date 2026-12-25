@@ -48,6 +48,7 @@
     <system:String x:Key="iconTrayOpen">開啟</system:String>
     <system:String x:Key="iconTraySettings">設定</system:String>
     <system:String x:Key="iconTrayAbout">關於</system:String>
+    <system:String x:Key="iconTrayRestart">重新啟動</system:String>
     <system:String x:Key="iconTrayExit">結束</system:String>
     <system:String x:Key="closeWindow">關閉</system:String>
     <system:String x:Key="copy">複製</system:String>
@@ -720,5 +721,7 @@ If you add an '@' prefix while inputting a shortcut, it matches any position in 
     <system:String x:Key="devtoolsMessageBoxYesNoLabel">是 / 否</system:String>
     <system:String x:Key="devtoolsMessageBoxYesNoCancelLabel">是 / 否 / 取消</system:String>
     <system:String x:Key="devtoolsMessageBoxTestMessage">這是一則測試訊息。</system:String>
+    <system:String x:Key="devtoolsMessageBoxResult">{0} 的結果為 {1}</system:String>
+    <system:String x:Key="devtoolsMessageBoxInvalidButtonType">無效的按鈕類型：{0}</system:String>
     <system:String x:Key="devtoolsOpenTestWindow">開啟測試視窗</system:String>
 </ResourceDictionary>
