@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using Flow.Launcher.Core.Grep;
 using Flow.Launcher.Plugin;
 
@@ -25,7 +24,7 @@ internal sealed class GrepResultSet
         _rankedResults = null;
     }
 
-    internal List<Result> Apply(IReadOnlyList<GrepCommand> commands, CancellationToken token)
+    internal List<Result> Apply(IReadOnlyList<GrepCommand> commands, Func<bool> superseded = null)
     {
         // Use the visible ranking for -m and context. Ties must not depend on
         // which plugin happened to finish first.
@@ -37,25 +36,24 @@ internal sealed class GrepResultSet
         if (commands is not { Count: > 0 })
             return results;
 
+        superseded ??= static () => false;
         foreach (var command in commands)
         {
-            if (token.IsCancellationRequested || results.Count == 0)
+            if (superseded() || results.Count == 0)
                 break;
 
-            results = Filter(results, command.Matcher, token);
-        }
-
-        var onlyMatching = commands.LastOrDefault(c => c.Matcher.Options.OnlyMatching)?.Matcher;
-        if (onlyMatching != null && !commands.Any(c => c.Matcher.Options.CountOnly))
-        {
-            for (var i = 0; i < results.Count && !token.IsCancellationRequested; i++)
-                results[i] = ShowMatchingText(results[i], onlyMatching);
+            results = Filter(results, command.Matcher, superseded);
+            if (command.Matcher.Options.OnlyMatching && !command.Matcher.Options.CountOnly)
+            {
+                for (var i = 0; i < results.Count && !superseded(); i++)
+                    results[i] = ShowMatchingText(results[i], command.Matcher);
+            }
         }
 
         return results;
     }
 
-    private static List<Result> Filter(List<Result> results, GrepMatcher matcher, CancellationToken token)
+    private static List<Result> Filter(List<Result> results, GrepMatcher matcher, Func<bool> superseded)
     {
         var options = matcher.Options;
         var before = options.CountOnly ? 0 : Math.Max(0, options.BeforeContext);
@@ -63,7 +61,7 @@ internal sealed class GrepResultSet
         var filtered = new List<Result>();
         var matched = 0;
         var nextIndex = 0;
-        for (var i = 0; i < results.Count && !token.IsCancellationRequested; i++)
+        for (var i = 0; i < results.Count && !superseded(); i++)
         {
             if (!matcher.IsMatch(GetText(results[i])))
                 continue;
@@ -95,5 +93,12 @@ internal sealed class GrepResultSet
         return display;
     }
 
-    private static string GetText(Result result) => result.Title + " " + result.SubTitle;
+    private static string GetText(Result result)
+    {
+        if (string.IsNullOrEmpty(result.SubTitle))
+            return result.Title ?? string.Empty;
+        if (string.IsNullOrEmpty(result.Title))
+            return result.SubTitle;
+        return result.Title + " " + result.SubTitle;
+    }
 }

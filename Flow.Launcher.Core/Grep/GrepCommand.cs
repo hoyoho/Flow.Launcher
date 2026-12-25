@@ -41,19 +41,31 @@ namespace Flow.Launcher.Core.Grep
         /// <returns>True if at least one grep stage was found.</returns>
         public static bool TryExtractPipeGrepChain(string query, out string searchQuery, out List<GrepCommand> grepCommands)
         {
+            return TryExtractPipeGrepChain(query, out searchQuery, out grepCommands, out _);
+        }
+
+        /// <summary>
+        /// Also returns the exact text following the base query, including the
+        /// whitespace before the first pipe and any unfinished filter.
+        /// </summary>
+        public static bool TryExtractPipeGrepChain(string query, out string searchQuery,
+            out List<GrepCommand> grepCommands, out string suffix)
+        {
             searchQuery = query;
             grepCommands = null;
+            suffix = string.Empty;
 
             if (string.IsNullOrEmpty(query) || !query.Contains('|'))
                 return false;
 
             // Split on " | grep " (pipe with grep keyword).
             // We support "|grep", "| grep", "|  grep" etc.
-            var stages = SplitOnGrepPipe(query);
+            var stages = SplitOnGrepPipe(query, out var pipeStart);
             if (stages.Count <= 1)
                 return false;
 
             searchQuery = stages[0].Trim();
+            suffix = query[query.AsSpan(0, pipeStart).TrimEnd().Length..];
             grepCommands = new List<GrepCommand>(stages.Count - 1);
 
             for (int i = 1; i < stages.Count; i++)
@@ -71,14 +83,29 @@ namespace Flow.Launcher.Core.Grep
         /// <summary>
         /// Splits the query on "| grep" segments, respecting escaped pipes.
         /// </summary>
-        private static List<string> SplitOnGrepPipe(string query)
+        private static List<string> SplitOnGrepPipe(string query, out int pipeStart)
         {
+            pipeStart = -1;
             var result = new List<string>();
             var current = new StringBuilder();
+            char quote = '\0';
             int i = 0;
 
             while (i < query.Length)
             {
+                if (quote != '\0')
+                {
+                    if (query[i] == quote)
+                        quote = '\0';
+                    else if (quote == '"' && query[i] == '\\' && i + 1 < query.Length)
+                        current.Append(query[i++]);
+                    current.Append(query[i++]);
+                    continue;
+                }
+
+                if (result.Count > 0 && query[i] is '\'' or '"')
+                    quote = query[i];
+
                 // Check for escaped pipe "\|".
                 if (query[i] == '\\' && i + 1 < query.Length && query[i + 1] == '|')
                 {
@@ -96,8 +123,14 @@ namespace Flow.Launcher.Core.Grep
                         j++;
 
                     var remaining = query.AsSpan(j);
-                    if (remaining.Length < 4 && "grep".AsSpan().StartsWith(remaining, StringComparison.OrdinalIgnoreCase))
+                    // In a pattern, an adjacent "|g" can be an alternation.
+                    // A space before or after the pipe signals a new stage.
+                    var editingStage = remaining.IsEmpty || result.Count == 0 ||
+                        j > i + 1 || char.IsWhiteSpace(query[i - 1]);
+                    if (editingStage && remaining.Length < 4 &&
+                        "grep".AsSpan().StartsWith(remaining, StringComparison.OrdinalIgnoreCase))
                     {
+                        if (pipeStart < 0) pipeStart = i;
                         result.Add(current.ToString());
                         current.Clear();
                         break;
@@ -106,6 +139,7 @@ namespace Flow.Launcher.Core.Grep
                     if (remaining.StartsWith("grep", StringComparison.OrdinalIgnoreCase) &&
                         (remaining.Length == 4 || char.IsWhiteSpace(remaining[4]) || remaining[4] == '|'))
                     {
+                        if (pipeStart < 0) pipeStart = i;
                         result.Add(current.ToString());
                         current.Clear();
                         i = j + 4;
@@ -149,7 +183,8 @@ namespace Flow.Launcher.Core.Grep
 
                 if (expectArg)
                 {
-                    ApplyOptionArg(pendingOption, token, options, patterns);
+                    if (!ApplyOptionArg(pendingOption, token, options, patterns))
+                        return false;
                     expectArg = false;
                     continue;
                 }
@@ -177,7 +212,8 @@ namespace Flow.Launcher.Core.Grep
                                     // The rest of the token might be the argument (e.g. -m2).
                                     if (k + 1 < token.Length)
                                     {
-                                        ApplyOptionArg(opt, token.Substring(k + 1), options, patterns);
+                                        if (!ApplyOptionArg(opt, token.Substring(k + 1), options, patterns))
+                                            return false;
                                         expectArg = false;
                                         break;
                                     }
@@ -220,30 +256,33 @@ namespace Flow.Launcher.Core.Grep
             }
         }
 
-        private static void ApplyOptionArg(char opt, string arg, GrepOptions options, List<string> patterns)
+        private static bool ApplyOptionArg(char opt, string arg, GrepOptions options, List<string> patterns)
         {
+            if (opt == 'e')
+            {
+                patterns.Add(arg);
+                return true;
+            }
+
+            if (!int.TryParse(arg, out var value) || value < 0)
+                return false;
+
             switch (opt)
             {
                 case 'm':
-                    if (int.TryParse(arg, out int max))
-                        options.MaxCount = max;
+                    options.MaxCount = value;
                     break;
                 case 'A':
-                    if (int.TryParse(arg, out int after))
-                        options.AfterContext = after;
+                    options.AfterContext = value;
                     break;
                 case 'B':
-                    if (int.TryParse(arg, out int before))
-                        options.BeforeContext = before;
+                    options.BeforeContext = value;
                     break;
                 case 'C':
-                    if (int.TryParse(arg, out int ctx))
-                        options.Context = ctx;
-                    break;
-                case 'e':
-                    patterns.Add(arg);
+                    options.Context = value;
                     break;
             }
+            return true;
         }
 
         private static bool TryParseShortOption(char opt, GrepOptions options, ref List<string> patterns,
@@ -292,29 +331,13 @@ namespace Flow.Launcher.Core.Grep
                 default:
                     // --max-count=N, --after-context=N, etc.
                     if (token.StartsWith("--max-count="))
-                    {
-                        if (int.TryParse(token.Substring("--max-count=".Length), out int m))
-                            options.MaxCount = m;
-                        return true;
-                    }
+                        return ApplyOptionArg('m', token["--max-count=".Length..], options, patterns);
                     if (token.StartsWith("--after-context="))
-                    {
-                        if (int.TryParse(token.Substring("--after-context=".Length), out int a))
-                            options.AfterContext = a;
-                        return true;
-                    }
+                        return ApplyOptionArg('A', token["--after-context=".Length..], options, patterns);
                     if (token.StartsWith("--before-context="))
-                    {
-                        if (int.TryParse(token.Substring("--before-context=".Length), out int b))
-                            options.BeforeContext = b;
-                        return true;
-                    }
+                        return ApplyOptionArg('B', token["--before-context=".Length..], options, patterns);
                     if (token.StartsWith("--context="))
-                    {
-                        if (int.TryParse(token.Substring("--context=".Length), out int c))
-                            options.Context = c;
-                        return true;
-                    }
+                        return ApplyOptionArg('C', token["--context=".Length..], options, patterns);
                     if (token.StartsWith("--regexp="))
                     {
                         patterns.Add(token.Substring("--regexp=".Length));

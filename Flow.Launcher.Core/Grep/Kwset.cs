@@ -215,7 +215,10 @@ namespace Flow.Launcher.Core.Grep
                 // pi is the mismatch position (0-indexed from left).
                 // The matched suffix is p[pi+1..n-1], so the good-suffix
                 // shift is stored at index pi+1.
-                int shift = Math.Max(_bmBadChar[bad], _bmGoodSuffix[pi + 1]);
+                // The bad-character table is relative to the end of the
+                // pattern. The mismatch is earlier when a suffix matched.
+                int badCharacterShift = _bmBadChar[bad] - (n - 1 - pi);
+                int shift = Math.Max(badCharacterShift, _bmGoodSuffix[pi + 1]);
                 pos += shift;
             }
 

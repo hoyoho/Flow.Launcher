@@ -21,6 +21,20 @@ namespace Flow.Launcher.Test
             Assert.That(m.Value.Length, Is.EqualTo(5));
         }
 
+        [TestCase("foo", "xfoo", 1)]
+        [TestCase("aa", "xaa", 1)]
+        [TestCase("aba", "xxaba", 2)]
+        [TestCase("abba", "xyzabba", 3)]
+        [TestCase("aa", "baaa", 1)]
+        public void Kwset_MatchedSuffixDoesNotSkipTheFirstOccurrence(string pattern, string text, int expected)
+        {
+            var kwset = new Kwset();
+            kwset.Add(pattern);
+            kwset.Prepare();
+
+            Assert.That(kwset.Search(text)?.Offset, Is.EqualTo(expected));
+        }
+
         [Test]
         public void Kwset_CaseInsensitive()
         {
@@ -193,6 +207,9 @@ namespace Flow.Launcher.Test
         [TestCase("| Gr")]
         [TestCase("| grep -")]
         [TestCase("| grep -m")]
+        [TestCase("| grep -mwrong docs")]
+        [TestCase("| grep --context=bad docs")]
+        [TestCase("| grep -A -1 docs")]
         [TestCase("| grep -i \"git")]
         [TestCase("| grep [")]
         [TestCase("| grep --regexp=")]
@@ -214,6 +231,35 @@ namespace Flow.Launcher.Test
             Assert.That(GrepCommand.TryExtractPipeGrepChain(input, out var search, out var commands), Is.False);
             Assert.That(search, Is.EqualTo(input));
             Assert.That(commands, Is.Null);
+        }
+
+        [Test]
+        public void GrepCommand_BarePipeWithoutSpacesKeepsTheFirstFilter()
+        {
+            Assert.That(GrepCommand.TryExtractPipeGrepChain("query|grep github|", out var search, out var commands), Is.True);
+            Assert.That(search, Is.EqualTo("query"));
+            Assert.That(commands.Single().RawCommand, Is.EqualTo("github"));
+        }
+
+        [Test]
+        public void GrepCommand_PreservesTheTypedSuffixForShortcutExpansion()
+        {
+            const string suffix = "  | grep -i github | grep -";
+            Assert.That(GrepCommand.TryExtractPipeGrepChain("{active_explorer_path}" + suffix,
+                out var search, out var commands, out var actualSuffix), Is.True);
+            Assert.That(search, Is.EqualTo("{active_explorer_path}"));
+            Assert.That(commands, Has.Count.EqualTo(1));
+            Assert.That(actualSuffix, Is.EqualTo(suffix));
+        }
+
+        [TestCase("query | grep -F 'github | grep docs'", "github | grep docs")]
+        [TestCase("query | grep -F \"github | grep docs\"", "github | grep docs")]
+        [TestCase("query | grep -E github|g", "gitlab")]
+        public void GrepCommand_KeepsPipesInsidePatterns(string input, string text)
+        {
+            Assert.That(GrepCommand.TryExtractPipeGrepChain(input, out _, out var commands), Is.True);
+            Assert.That(commands, Has.Count.EqualTo(1));
+            Assert.That(commands[0].Matcher.IsMatch(text), Is.True);
         }
 
         [Test]

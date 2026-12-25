@@ -73,7 +73,7 @@ namespace Flow.Launcher.ViewModel
 
         // Filter edits share the original query, token and scored results. Only
         // the result channel reader accesses the cached plugin batches.
-        private sealed record ActiveQuery(Query Query, CancellationToken Token, bool IsDialogJump,
+        private sealed record ActiveQuery(Query Query, string SearchText, CancellationToken Token, bool IsDialogJump,
             IReadOnlyList<GrepCommand> Commands)
         {
             internal GrepResultSet Results { get; } = new();
@@ -1564,7 +1564,7 @@ namespace Flow.Launcher.ViewModel
         {
             var active = _activeQuery;
             if (active == null || active.Token.IsCancellationRequested || active.IsDialogJump != _isDialogJump ||
-                (commands == null && active.Commands == null) || active.Query.OriginalQuery?.Trim() != searchQuery?.Trim())
+                (commands == null && active.Commands == null) || active.SearchText.Trim() != searchQuery?.Trim())
                 return false;
 
             // Keep the existing plugin requests alive, including late results.
@@ -1584,7 +1584,7 @@ namespace Flow.Launcher.ViewModel
         private async Task QueryResultsAsync(bool searchDelay, bool isReQuery = false, bool reSelect = true,
             bool forceRefresh = false)
         {
-            GrepCommand.TryExtractPipeGrepChain(QueryText, out var searchQuery, out var grepCommands);
+            GrepCommand.TryExtractPipeGrepChain(QueryText, out var searchQuery, out var grepCommands, out var suffix);
             if (!isReQuery && !forceRefresh && TryUpdateGrep(searchQuery, grepCommands))
                 return;
 
@@ -1596,7 +1596,7 @@ namespace Flow.Launcher.ViewModel
 
             App.API.LogDebug(ClassName, $"Start query with text: <{QueryText}>");
 
-            var query = await ConstructQueryAsync(searchQuery, Settings.CustomShortcuts,
+            var (query, searchText) = await ConstructQueryAsync(searchQuery, suffix, Settings.CustomShortcuts,
                 Settings.BuiltinShortcuts, currentCancellationToken);
             if (currentCancellationToken.IsCancellationRequested) return;
 
@@ -1626,7 +1626,7 @@ namespace Flow.Launcher.ViewModel
                 ProgressBarVisibility = Visibility.Hidden;
 
                 _progressQueryDict.TryAdd(updateGuid, query);
-                _activeQuery = new ActiveQuery(query, currentCancellationToken, currentIsDialogJump, grepCommands);
+                _activeQuery = new ActiveQuery(query, searchText, currentCancellationToken, currentIsDialogJump, grepCommands);
 
                 // Switch to ThreadPool thread
                 await TaskScheduler.Default;
@@ -1841,12 +1841,13 @@ namespace Flow.Launcher.ViewModel
             }
         }
 
-        private async Task<Query> ConstructQueryAsync(string queryText, IEnumerable<CustomShortcutModel> customShortcuts,
-            IEnumerable<BaseBuiltinShortcutModel> builtInShortcuts, CancellationToken token)
+        private async Task<(Query Query, string SearchText)> ConstructQueryAsync(string queryText, string suffix,
+            IEnumerable<CustomShortcutModel> customShortcuts, IEnumerable<BaseBuiltinShortcutModel> builtInShortcuts,
+            CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(queryText))
             {
-                return QueryBuilder.Build(string.Empty, string.Empty, PluginManager.GetNonGlobalPlugins());
+                return (QueryBuilder.Build(string.Empty, string.Empty, PluginManager.GetNonGlobalPlugins()), string.Empty);
             }
 
             var queryBuilder = new StringBuilder(queryText);
@@ -1864,13 +1865,14 @@ namespace Flow.Launcher.ViewModel
             }
 
             // Applying builtin shortcuts
-            await BuildQueryAsync(builtInShortcuts, queryBuilder, queryBuilderTmp, token);
+            await BuildQueryAsync(builtInShortcuts, queryBuilder, queryBuilderTmp, suffix, token);
 
-            return QueryBuilder.Build(queryText, queryBuilder.ToString().Trim(), PluginManager.GetNonGlobalPlugins());
+            var query = QueryBuilder.Build(queryText, queryBuilder.ToString().Trim(), PluginManager.GetNonGlobalPlugins());
+            return (query, queryBuilderTmp.ToString());
         }
 
         private async Task BuildQueryAsync(IEnumerable<BaseBuiltinShortcutModel> builtInShortcuts,
-            StringBuilder queryBuilder, StringBuilder queryBuilderTmp, CancellationToken token)
+            StringBuilder queryBuilder, StringBuilder queryBuilderTmp, string suffix, CancellationToken token)
         {
             var customExpanded = queryBuilder.ToString();
 
@@ -1908,10 +1910,10 @@ namespace Flow.Launcher.ViewModel
             }
 
             // Show expanded builtin shortcuts
-            if (queryChanged)
+            if (queryChanged && !token.IsCancellationRequested)
             {
                 // Use private field to avoid infinite recursion
-                _queryText = queryBuilderTmp.ToString();
+                _queryText = queryBuilderTmp.ToString() + suffix;
                 // When executing OnPropertyChanged, QueryTextBox_TextChanged1 and Query will be called
                 // So we need to ignore it so that we will not call Query again
                 _ignoredQueryText = _queryText;
@@ -2588,11 +2590,13 @@ namespace Flow.Launcher.ViewModel
             if (active.Token.IsCancellationRequested || !active.Results.HasResults)
                 return;
 
-            // Reuse the original scored rows even when the filter is removed.
-            var filtered = active.Results.Apply(active.Commands, active.Token);
-            if (active.Token.IsCancellationRequested ||
-                (active.Commands is { Count: > 0 } && !ReferenceEquals(active, _activeQuery)))
-                return;
+            // Filter edits keep the plugin token alive. Stop processing stale
+            // filters between rows instead of waiting for the entire batch.
+            bool Superseded() => active.Token.IsCancellationRequested ||
+                (active.Commands is { Count: > 0 } && !ReferenceEquals(active, _activeQuery));
+
+            var filtered = active.Results.Apply(active.Commands, Superseded);
+            if (Superseded()) return;
 
             if (active.Commands?.Any(c => c.Matcher.Options.CountOnly) == true)
             {

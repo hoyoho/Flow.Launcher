@@ -12,6 +12,21 @@ namespace Flow.Launcher.Test;
 [TestFixture]
 public class GrepResultSetTest
 {
+    [TestCase("grep -ix github", "GitHub", "")]
+    [TestCase("grep -Fix github", "GitHub", null)]
+    [TestCase("grep -ix github", "", "GitHub")]
+    [TestCase("grep -ix \"github docs\"", "GitHub", "docs")]
+    [TestCase("grep -F foo", "xfoo", "")]
+    public void MatchingUsesOnlyPresentFields(string pipeline, string title, string subtitle)
+    {
+        var grep = new GrepResultSet();
+        var batch = Batch("a", title);
+        batch.Results[0].SubTitle = subtitle;
+        grep.Update([batch]);
+
+        Assert.That(grep.Apply(Parse(pipeline), default), Is.EqualTo(batch.Results));
+    }
+
     [Test]
     public void CountUsesTheLatestResultsFromEveryPlugin()
     {
@@ -96,6 +111,26 @@ public class GrepResultSetTest
         Assert.That(grep.Apply(commands, default).Single().Title, Is.EqualTo("file"));
         Assert.That(first.Results[0].Title, Is.EqualTo("folder"));
         Assert.That(first.Results[0].SubTitle, Is.EqualTo("file.txt"));
+    }
+
+    [Test]
+    public void FilterEditStopsTheOldScanWithoutDiscardingPluginResults()
+    {
+        var grep = new GrepResultSet();
+        grep.Update([Batch("a", "first", "second", "third")]);
+        var checks = 0;
+        grep.Apply(Parse("grep ."), () => ++checks >= 3);
+        Assert.That(checks, Is.EqualTo(3));
+        Assert.That(grep.Apply(Parse("grep third"), default).Single().Title, Is.EqualTo("third"));
+    }
+
+    [Test]
+    public void FollowingStageSearchesOnlyTheProjectedMatches()
+    {
+        var grep = new GrepResultSet();
+        grep.Update([Batch("a", "GitHub release")]);
+        Assert.That(grep.Apply(Parse("grep -io github | grep release"), default), Is.Empty);
+        Assert.That(grep.Apply(Parse("grep -io github | grep GitHub"), default).Single().Title, Is.EqualTo("GitHub"));
     }
 
     [Test]
