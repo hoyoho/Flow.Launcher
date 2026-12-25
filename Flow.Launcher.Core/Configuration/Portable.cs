@@ -23,6 +23,8 @@ namespace Flow.Launcher.Core.Configuration
                 CreateShortcuts();
                 CreateUninstallerEntry();
 #endif
+                // Persist the choice before a pending update can replace current/.
+                DataLocation.SetRoamingOverride(Constant.ProgramDirectory, Constant.ApplicationDirectory, true);
                 IndicateDeletion(DataLocation.PortableDataPath);
 
                 PublicApi.Instance.ShowMsgBox(Localize.restartToDisablePortableMode());
@@ -44,6 +46,7 @@ namespace Flow.Launcher.Core.Configuration
                 RemoveShortcuts();
                 RemoveUninstallerEntry();
 #endif
+                DataLocation.SetRoamingOverride(Constant.ProgramDirectory, Constant.ApplicationDirectory, false);
                 IndicateDeletion(DataLocation.RoamingDataPath);
 
                 PublicApi.Instance.ShowMsgBox(Localize.restartToEnablePortableMode());
