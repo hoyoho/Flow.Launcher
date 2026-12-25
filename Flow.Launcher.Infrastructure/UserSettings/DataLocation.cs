@@ -14,6 +14,7 @@ namespace Flow.Launcher.Infrastructure.UserSettings
         /// install path, so Scoop/custom installs keep using roaming data.
         /// </summary>
         private const string VelopackPortableMarker = ".portable";
+        private const string RoamingOverride = ".flow-roaming";
 
         public static readonly string PortableDataPath = Path.Combine(Constant.ProgramDirectory, PortableFolderName);
 
@@ -41,17 +42,43 @@ namespace Flow.Launcher.Infrastructure.UserSettings
 
         public static bool PortableDataLocationInUse()
         {
-            // Portable mode was explicitly disabled on this installation.
-            if (File.Exists(Path.Combine(PortableDataPath, DeletionIndicatorFile)))
+            return IsPortableDataLocation(Constant.ProgramDirectory, Constant.ApplicationDirectory);
+        }
+
+        internal static bool IsPortableDataLocation(string programDirectory, string applicationDirectory)
+        {
+            var userData = Path.Combine(programDirectory, PortableFolderName);
+            if (File.Exists(Path.Combine(userData, DeletionIndicatorFile)))
                 return false;
 
-            if (Directory.Exists(PortableDataPath))
+            if (Directory.Exists(userData))
                 return true;
 
-            // Velopack portable bundles ship a .portable marker next to current/.
-            // An existing UserData folder also enables portable mode.
-            return File.Exists(Path.Combine(Constant.ApplicationDirectory, VelopackPortableMarker))
-                   || File.Exists(Path.Combine(Constant.ProgramDirectory, VelopackPortableMarker));
+            // The package marker describes the installation. An explicit switch
+            // to roaming must survive both UserData cleanup and replacing current/.
+            var overridePath = GetRoamingOverridePath(programDirectory, applicationDirectory);
+            return overridePath != null && !File.Exists(overridePath);
+        }
+
+        private static string GetRoamingOverridePath(string programDirectory, string applicationDirectory)
+        {
+            if (File.Exists(Path.Combine(applicationDirectory, VelopackPortableMarker)))
+                return Path.Combine(applicationDirectory, RoamingOverride);
+            if (File.Exists(Path.Combine(programDirectory, VelopackPortableMarker)))
+                return Path.Combine(programDirectory, RoamingOverride);
+            return null;
+        }
+
+        internal static void SetRoamingOverride(string programDirectory, string applicationDirectory, bool enabled)
+        {
+            var path = GetRoamingOverridePath(programDirectory, applicationDirectory);
+            if (path == null)
+                return;
+
+            if (enabled)
+                File.WriteAllText(path, string.Empty);
+            else
+                File.Delete(path);
         }
 
         public static string VersionLogDirectory => Path.Combine(LogDirectory, Constant.Version);

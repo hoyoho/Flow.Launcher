@@ -135,6 +135,7 @@ namespace Flow.Launcher.Core.Configuration
             // delete it and prompt the user to pick the portable data location
             if (File.Exists(roamingDataDeleteFilePath))
             {
+                DataLocation.SetRoamingOverride(Constant.ProgramDirectory, Constant.ApplicationDirectory, false);
                 FilesFolders.RemoveFolderIfExists(roamingDataDir, (s) => PublicApi.Instance.ShowMsgBox(s));
 
                 if (PublicApi.Instance.ShowMsgBox(Localize.moveToDifferentLocation(),
@@ -149,6 +150,7 @@ namespace Flow.Launcher.Core.Configuration
             // delete it and notify the user about it.
             else if (File.Exists(portableDataDeleteFilePath))
             {
+                DataLocation.SetRoamingOverride(Constant.ProgramDirectory, Constant.ApplicationDirectory, true);
                 FilesFolders.RemoveFolderIfExists(portableDataDir, (s) => PublicApi.Instance.ShowMsgBox(s));
 
                 PublicApi.Instance.ShowMsgBox(Localize.shortcutsUninstallerCreated());

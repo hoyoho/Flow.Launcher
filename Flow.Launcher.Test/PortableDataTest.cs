@@ -1,5 +1,6 @@
 using System.IO;
 using Flow.Launcher.Core.Configuration;
+using Flow.Launcher.Infrastructure.UserSettings;
 using NUnit.Framework;
 
 namespace Flow.Launcher.Test;
@@ -28,6 +29,65 @@ public class PortableDataTest
     public void TearDown()
     {
         Directory.Delete(_root, recursive: true);
+    }
+
+    [Test]
+    public void DeferredUpdateStagesOnlyTheSavedProfileAtTheNextLaunch()
+    {
+        PortableData.DeferUpdate(_root, "2.2.0");
+        Assert.That(Directory.Exists(_staged), Is.False);
+        var settings = Path.Combine(_source, "Settings", "Settings.json");
+        File.WriteAllText(settings, "updated after download");
+
+        Assert.That(PortableData.StageDeferredUpdate(_source, _root, "2.2.0"), Is.True);
+        PortableData.Restore(_staged, _destination);
+        Assert.That(File.ReadAllText(Path.Combine(_destination, "Settings", "Settings.json")),
+            Is.EqualTo("updated after download"));
+        Assert.That(PortableData.StageDeferredUpdate(_source, _root, "2.2.0"), Is.False);
+    }
+
+    [TestCase(null)]
+    [TestCase("2.3.0")]
+    public void MissingOrDifferentPackageDoesNotTriggerStaging(string version)
+    {
+        PortableData.DeferUpdate(_root, "2.2.0");
+        Assert.That(PortableData.StageDeferredUpdate(_source, _root, version), Is.False);
+        Assert.That(Directory.Exists(_staged), Is.False);
+        Assert.That(PortableData.HasDeferredUpdate(_root), Is.False);
+    }
+
+    [Test]
+    public void FailedDeferredCopyCannotApplyOnASubsequentLaunch()
+    {
+        PortableData.DeferUpdate(_root, "2.2.0");
+        using (File.Open(Path.Combine(_source, "Settings", "Settings.json"), FileMode.Open,
+                   FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Throws<IOException>(() => PortableData.StageDeferredUpdate(_source, _root, "2.2.0"));
+        }
+
+        Assert.That(PortableData.StageDeferredUpdate(_source, _root, "2.2.0"), Is.False);
+        Assert.That(Directory.Exists(_staged), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(_source, "Settings", "Settings.json")), Is.EqualTo("original"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void RoamingChoiceSurvivesCleanupAndCanBeReversed(bool markerAtRoot)
+    {
+        var program = Path.Combine(_root, "current");
+        var markerDir = markerAtRoot ? _root : program;
+        File.WriteAllText(Path.Combine(markerDir, ".portable"), string.Empty);
+        Assert.That(DataLocation.IsPortableDataLocation(program, _root), Is.True);
+        Directory.CreateDirectory(_destination);
+        File.WriteAllText(Path.Combine(_destination, DataLocation.DeletionIndicatorFile), string.Empty);
+        Assert.That(DataLocation.IsPortableDataLocation(program, _root), Is.False);
+
+        DataLocation.SetRoamingOverride(program, _root, true);
+        Directory.Move(_destination, Path.Combine(_root, "old"));
+        Assert.That(DataLocation.IsPortableDataLocation(program, _root), Is.False);
+        DataLocation.SetRoamingOverride(program, _root, false);
+        Assert.That(DataLocation.IsPortableDataLocation(program, _root), Is.True);
     }
 
     [Test]

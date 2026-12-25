@@ -130,8 +130,16 @@ namespace Flow.Launcher
         public static void Main()
         {
             VelopackApp.Build()
+                .SetAutoApplyOnStartup(!DataLocation.PortableDataLocationInUse())
                 .OnAfterUpdateFastCallback(x => Updater.RecoverPortableData())
                 .Run();
+
+            // Only the first instance may stage the profile, before any settings
+            // or plugins in this process can modify it.
+            if (!SingleInstance<App>.InitializeAsFirstInstance())
+                return;
+
+            Updater.ApplyDeferredPortableUpdate(Launcher.Properties.Settings.Default.GithubRepo);
 
             // Initialize settings so that we can get language code
             try
@@ -155,13 +163,9 @@ namespace Flow.Launcher
                 Internationalization.ChangeCultureInfo(_settings.Language);
             }
 
-            // Start the application as a single instance
-            if (SingleInstance<App>.InitializeAsFirstInstance())
-            {
-                using var application = new App();
-                application.InitializeComponent();
-                application.Run();
-            }
+            using var application = new App();
+            application.InitializeComponent();
+            application.Run();
         }
 
         #endregion

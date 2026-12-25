@@ -67,8 +67,21 @@ namespace Flow.Launcher.Core
                 var restartNow = _api.ShowMsgBox(newVersionTips, Localize.update_flowlauncher_new_update(),
                     MessageBoxButton.YesNo) == MessageBoxResult.Yes;
 
-                if (DataLocation.PortableDataLocationInUse() && !TryStagePortableData())
-                    return;
+                if (DataLocation.PortableDataLocationInUse())
+                {
+                    var root = CurrentLocator().RootAppDir!;
+                    if (!restartNow)
+                    {
+                        // The running application can still change its profile. Take
+                        // the snapshot on the next launch, before settings are loaded.
+                        PortableData.DeferUpdate(root, newRelease.Version.ToNormalizedString());
+                        return;
+                    }
+
+                    PortableData.CancelDeferredUpdate(root);
+                    if (!TryStagePortableData(root))
+                        return;
+                }
 
                 _api.LogInfo(ClassName, $"Applying update: {newVersionTips}");
                 if (restartNow)
@@ -103,10 +116,10 @@ namespace Flow.Launcher.Core
             }
         }
 
-        private bool TryStagePortableData()
+        private bool TryStagePortableData(string root)
         {
             var source = DataLocation.PortableDataPath;
-            var destination = Path.Combine(CurrentLocator().RootAppDir!, DataLocation.PortableFolderName);
+            var destination = Path.Combine(root, DataLocation.PortableFolderName);
             try
             {
                 _api.SaveAppAllSettings();
@@ -118,6 +131,30 @@ namespace Flow.Launcher.Core
                 _api.LogException(ClassName, $"Failed to stage portable user data from {source} to {destination}", e);
                 _api.ShowMsgError(Localize.update_flowlauncher_fail(), e.Message);
                 return false;
+            }
+        }
+
+        public static void ApplyDeferredPortableUpdate(string gitHubRepository)
+        {
+            if (!DataLocation.PortableDataLocationInUse())
+                return;
+
+            try
+            {
+                var root = CurrentLocator().RootAppDir;
+                if (string.IsNullOrEmpty(root) || !PortableData.HasDeferredUpdate(root))
+                    return;
+
+                // UpdatePendingRestart only inspects the local package directory.
+                var manager = new UpdateManager(new GithubSource(gitHubRepository, null, false));
+                var release = manager.UpdatePendingRestart;
+                if (PortableData.StageDeferredUpdate(DataLocation.PortableDataPath, root,
+                        release?.Version.ToNormalizedString()))
+                    manager.ApplyUpdatesAndRestart(release);
+            }
+            catch (Exception e)
+            {
+                Log.Exception(ClassName, "Failed to apply the deferred portable update", e);
             }
         }
 
