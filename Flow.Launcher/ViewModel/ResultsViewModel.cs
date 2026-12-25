@@ -204,6 +204,13 @@ namespace Flow.Launcher.ViewModel
             UpdateResults(newResults, reselect, token);
         }
 
+        internal void ReplaceResults(IReadOnlyList<Result> results, CancellationToken token, bool reselect)
+        {
+            var views = results.Select(result => new ResultViewModel(result, _settings)).ToList();
+            if (!token.IsCancellationRequested)
+                UpdateResults(views, reselect, token);
+        }
+
         private void UpdateResults(List<ResultViewModel> newResults, bool reselect = true, CancellationToken token = default)
         {
             lock (_collectionLock)

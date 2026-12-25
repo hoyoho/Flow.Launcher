@@ -40,7 +40,10 @@ namespace Flow.Launcher.ViewModel
         private Query _lastQuery;
         private bool _previousIsHomeQuery;
         private readonly ConcurrentDictionary<Guid, Query> _progressQueryDict = new(); // Used for QueryResultAsync
-        private Query _updateQuery; // Used for ResultsUpdated
+        // Publish the query, its cancellation token and its filter together for
+        // plugin events that can arrive on a different thread.
+        private sealed record ActiveQuery(Query Query, CancellationToken Token, GrepResultSet Grep);
+        private ActiveQuery _activeQuery;
         private string _queryTextBeforeLeaveResults;
         private string _ignoredQueryText; // Used to ignore query text change when switching between context menu and query results
 
@@ -54,14 +57,11 @@ namespace Flow.Launcher.ViewModel
         private readonly UserSelectedRecord _userSelectedRecord;
 
         private CancellationTokenSource _updateSource; // Used to cancel old query flows
-        private CancellationToken _updateToken; // Used to avoid ObjectDisposedException of _updateSource.Token
 
         private ChannelWriter<ResultsForUpdate> _resultsUpdateChannelWriter;
         private Task _resultsViewUpdateTask;
 
-        // Grep pipelines keyed by the query's cancellation token, so results that
-        // arrive late from a previous query cannot be filtered by the new query.
-        private readonly ConcurrentDictionary<CancellationToken, List<GrepCommand>> _grepCommandsByQuery = new();
+        private bool _lastResultsUsedGrep;
 
         private readonly IReadOnlyList<Result> _emptyResult = new List<Result>();
         private readonly IReadOnlyList<DialogJumpResult> _emptyDialogJumpResult = new List<DialogJumpResult>();
@@ -233,10 +233,15 @@ namespace Flow.Launcher.ViewModel
                     {
                         if (!item.Token.IsCancellationRequested)
                         {
+                            // A query can be superseded while the channel is being drained.
+                            if (queue.Count > 0 && queue.Values.First().Token != item.Token)
+                                queue.Clear();
+
                             // Indicate if to clear existing results so to show only ones from plugins with action keywords
                             var query = item.Query;
                             var currentIsHomeQuery = query.IsHomeQuery;
-                            var shouldClearExistingResults = ShouldClearExistingResultsForQuery(query, currentIsHomeQuery);
+                            var shouldClearExistingResults = _lastResultsUsedGrep ||
+                                ShouldClearExistingResultsForQuery(query, currentIsHomeQuery);
                             _lastQuery = item.Query;
                             _previousIsHomeQuery = currentIsHomeQuery;
 
@@ -280,13 +285,19 @@ namespace Flow.Launcher.ViewModel
 
             plugin.ResultsUpdated += (s, e) =>
             {
-                if (_updateQuery == null || e.Query.OriginalQuery != _updateQuery.OriginalQuery || e.Token.IsCancellationRequested)
+                var active = _activeQuery;
+                if (active == null || e.Query.OriginalQuery != active.Query.OriginalQuery ||
+                    e.Token.IsCancellationRequested || active.Token.IsCancellationRequested)
                 {
                     return;
                 }
 
-                var token = e.Token == default ? _updateToken : e.Token;
+                // Two grep pipelines may have the same search text. A tokenless
+                // update from the earlier query must not replace the newer results.
+                if (active.Grep != null && !ReferenceEquals(e.Query, active.Query) && e.Token != active.Token)
+                    return;
 
+                var token = active.Token;
                 IReadOnlyList<Result> resultsCopy;
                 if (e.Results == null)
                 {
@@ -308,7 +319,7 @@ namespace Flow.Launcher.ViewModel
 
                 PluginManager.UpdatePluginMetadata(resultsCopy, pair.Metadata, e.Query);
 
-                if (token.IsCancellationRequested) return;
+                if (token.IsCancellationRequested || e.Token.IsCancellationRequested) return;
 
                 App.API.LogDebug(ClassName, $"Update results for plugin <{pair.Metadata.Name}>");
 
@@ -1542,6 +1553,10 @@ namespace Flow.Launcher.ViewModel
         private async Task QueryResultsAsync(bool searchDelay, bool isReQuery = false, bool reSelect = true)
         {
             _updateSource?.Cancel();
+            _updateSource?.Dispose();
+            _updateSource = new CancellationTokenSource();
+            var currentCancellationToken = _updateSource.Token;
+            _activeQuery = null;
 
             App.API.LogDebug(ClassName, $"Start query with text: <{QueryText}>");
 
@@ -1554,7 +1569,9 @@ namespace Flow.Launcher.ViewModel
                 App.API.LogDebug(ClassName, $"Grep pipeline detected ({grepCommands.Count} stage(s)), searching for <{searchQuery}>");
             }
 
-            var query = await ConstructQueryAsync(effectiveQueryText, Settings.CustomShortcuts, Settings.BuiltinShortcuts);
+            var query = await ConstructQueryAsync(effectiveQueryText, Settings.CustomShortcuts,
+                Settings.BuiltinShortcuts, currentCancellationToken);
+            if (currentCancellationToken.IsCancellationRequested) return;
 
             if (query == null) // shortcut expanded
             {
@@ -1577,33 +1594,14 @@ namespace Flow.Launcher.ViewModel
             // Create a Guid for this update session so that we can filter out in progress checking
             var updateGuid = Guid.NewGuid();
 
-            var currentCancellationToken = default(CancellationToken);
-
             try
             {
-                _updateSource?.Dispose();
-
-                var currentUpdateSource = new CancellationTokenSource();
-                _updateSource = currentUpdateSource;
-                currentCancellationToken = _updateSource.Token;
-                _updateToken = currentCancellationToken;
-
-                if (grepCommands is { Count: > 0 })
-                {
-                    _grepCommandsByQuery[currentCancellationToken] = grepCommands;
-                }
-
-                // Drop grep state for superseded queries. Their results are discarded by token.
-                foreach (var staleToken in _grepCommandsByQuery.Keys)
-                {
-                    if (staleToken != currentCancellationToken)
-                        _grepCommandsByQuery.TryRemove(staleToken, out _);
-                }
+                var grep = grepCommands is { Count: > 0 } ? new GrepResultSet(grepCommands) : null;
 
                 ProgressBarVisibility = Visibility.Hidden;
 
                 _progressQueryDict.TryAdd(updateGuid, query);
-                _updateQuery = query;
+                _activeQuery = new ActiveQuery(query, currentCancellationToken, grep);
 
                 // Switch to ThreadPool thread
                 await TaskScheduler.Default;
@@ -1819,7 +1817,7 @@ namespace Flow.Launcher.ViewModel
         }
 
         private async Task<Query> ConstructQueryAsync(string queryText, IEnumerable<CustomShortcutModel> customShortcuts,
-            IEnumerable<BaseBuiltinShortcutModel> builtInShortcuts)
+            IEnumerable<BaseBuiltinShortcutModel> builtInShortcuts, CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(queryText))
             {
@@ -1841,13 +1839,13 @@ namespace Flow.Launcher.ViewModel
             }
 
             // Applying builtin shortcuts
-            await BuildQueryAsync(builtInShortcuts, queryBuilder, queryBuilderTmp);
+            await BuildQueryAsync(builtInShortcuts, queryBuilder, queryBuilderTmp, token);
 
             return QueryBuilder.Build(queryText, queryBuilder.ToString().Trim(), PluginManager.GetNonGlobalPlugins());
         }
 
         private async Task BuildQueryAsync(IEnumerable<BaseBuiltinShortcutModel> builtInShortcuts,
-            StringBuilder queryBuilder, StringBuilder queryBuilderTmp)
+            StringBuilder queryBuilder, StringBuilder queryBuilderTmp, CancellationToken token)
         {
             var customExpanded = queryBuilder.ToString();
 
@@ -1867,6 +1865,7 @@ namespace Flow.Launcher.ViewModel
                         else if (shortcut is AsyncBuiltinShortcutModel asyncShortcut)
                         {
                             expansion = await asyncShortcut.ExpandAsync();
+                            if (token.IsCancellationRequested) return;
                         }
                         else
                         {
@@ -2499,24 +2498,9 @@ namespace Flow.Launcher.ViewModel
             if (!resultsForUpdates.Any())
                 return;
 
-            CancellationToken token;
-
-            try
-            {
-                // Don't know why sometimes even resultsForUpdates is empty, the method won't return;
-                token = resultsForUpdates.Select(r => r.Token).Distinct().SingleOrDefault();
-            }
-#if DEBUG
-            catch
-            {
-                throw new ArgumentException("Unacceptable token");
-            }
-#else
-            catch
-            {
-                token = default;
-            }
-#endif
+            var token = resultsForUpdates.First().Token;
+            if (token.IsCancellationRequested || resultsForUpdates.Any(r => r.Token != token))
+                return;
 
             foreach (var metaResults in resultsForUpdates)
             {
@@ -2558,171 +2542,36 @@ namespace Flow.Launcher.ViewModel
                 }
             }
 
-            // Apply the grep pipeline belonging to this query's token.
-            if (_grepCommandsByQuery.TryGetValue(token, out var grepCommands) && grepCommands.Count > 0)
-            {
-                resultsForUpdates = ApplyGrepPipeline(resultsForUpdates, grepCommands);
-            }
+            var reSelect = resultsForUpdates.First().ReSelectFirstResult;
+            var active = _activeQuery;
+            if (token.IsCancellationRequested || (active != null && active.Token != token))
+                return;
 
-            if (resultsForUpdates.Count == 0)
+            var grep = active?.Grep;
+            if (grep == null)
             {
-                Results.Clear();
+                _lastResultsUsedGrep = false;
+                Results.AddResults(resultsForUpdates, token, reSelect);
                 return;
             }
 
-            // it should be the same for all results
-            bool reSelect = resultsForUpdates.First().ReSelectFirstResult;
+            // Only incoming results are scored above. Refilter the entire query
+            // without applying priority or selection bonuses to older rows again.
+            var filtered = grep.Apply(resultsForUpdates);
+            if (token.IsCancellationRequested) return;
 
-            Results.AddResults(resultsForUpdates, token, reSelect);
-        }
-
-        /// <summary>
-        /// Applies a sequence of grep commands to the plugin results, treating
-        /// each result's Title (+ SubTitle) as a line of text.
-        /// </summary>
-        private ICollection<ResultsForUpdate> ApplyGrepPipeline(
-            ICollection<ResultsForUpdate> resultsForUpdates, List<GrepCommand> grepCommands)
-        {
-            // Flatten results into an ordered list, keeping track of their source metadata.
-            var flat = new List<(Result Result, PluginMetadata Metadata, ResultsForUpdate Source)>();
-            foreach (var u in resultsForUpdates)
+            if (grep.CountOnly)
             {
-                foreach (var r in u.Results)
-                    flat.Add((r, u.Metadata, u));
-            }
-
-            if (flat.Count == 0)
-                return resultsForUpdates;
-
-            // Determine which results match the full pipeline.
-            var matchFlags = new bool[flat.Count];
-            for (int i = 0; i < flat.Count; i++)
-                matchFlags[i] = true;
-
-            bool countOnly = false;
-            bool onlyMatching = false;
-
-            foreach (var cmd in grepCommands)
-            {
-                var opts = cmd.Matcher.Options;
-                if (opts.CountOnly) countOnly = true;
-                if (opts.OnlyMatching) onlyMatching = true;
-
-                // Match this stage only against rows still selected by previous stages.
-                var stageFlags = new bool[flat.Count];
-                int matched = 0;
-                for (int i = 0; i < flat.Count; i++)
+                filtered = [new Result
                 {
-                    if (!matchFlags[i]) continue;
-
-                    if (opts.MaxCount > 0 && matched >= opts.MaxCount)
-                        break;
-
-                    string text = GetResultGrepText(flat[i].Result);
-                    if (cmd.Matcher.IsMatch(text))
-                    {
-                        stageFlags[i] = true;
-                        matched++;
-                    }
-                }
-
-                // Expand context (-A/-B/-C) for this stage only.
-                if (opts.BeforeContext > 0 || opts.AfterContext > 0)
-                {
-                    var expanded = (bool[])stageFlags.Clone();
-                    for (int i = 0; i < flat.Count; i++)
-                    {
-                        if (!stageFlags[i]) continue;
-
-                        int start = Math.Max(0, i - opts.BeforeContext);
-                        int end = Math.Min(flat.Count - 1, i + opts.AfterContext);
-                        for (int j = start; j <= end; j++)
-                        {
-                            if (matchFlags[j])
-                                expanded[j] = true;
-                        }
-                    }
-                    stageFlags = expanded;
-                }
-
-                matchFlags = stageFlags;
-            }
-
-            // Rebuild results, grouped by plugin metadata.
-            var byPlugin = new Dictionary<string, (PluginMetadata Metadata, List<Result> Results, ResultsForUpdate Source)>();
-            for (int i = 0; i < flat.Count; i++)
-            {
-                if (!matchFlags[i]) continue;
-
-                var (result, metadata, source) = flat[i];
-
-                if (onlyMatching)
-                {
-                    // Replace the title/subtitle with the matched portion on a clone so the
-                    // plugin-owned result is not modified.
-                    var displayResult = result.Clone();
-                    var text = GetResultGrepText(result);
-                    foreach (var cmd in grepCommands)
-                    {
-                        var matches = cmd.Matcher.Matches(text);
-                        if (matches.Count > 0)
-                        {
-                            var matched = new System.Text.StringBuilder();
-                            foreach (var m in matches)
-                                matched.Append(text, m.Offset, m.Length).Append(' ');
-                            displayResult.Title = matched.ToString().TrimEnd();
-                            displayResult.SubTitle = string.Empty;
-                            displayResult.TitleHighlightData = null;
-                            break;
-                        }
-                    }
-
-                    result = displayResult;
-                }
-
-                if (!byPlugin.TryGetValue(metadata.ID, out var entry))
-                {
-                    entry = (metadata, new List<Result>(), source);
-                    byPlugin[metadata.ID] = entry;
-                }
-                entry.Results.Add(result);
-            }
-
-            if (countOnly)
-            {
-                // Replace all results with a single count summary.
-                int count = byPlugin.Values.Sum(e => e.Results.Count);
-                var summary = new Result
-                {
-                    Title = Localize.grepCountResult(count),
+                    Title = Localize.grepCountResult(filtered.Count),
                     SubTitle = Localize.grepCountSubtitle(),
                     Score = Result.MaxScore
-                };
-                var firstSource = flat[0].Source;
-                return new List<ResultsForUpdate>
-                {
-                    new ResultsForUpdate(new List<Result> { summary }, firstSource.Metadata, firstSource.Query, firstSource.Token, true, true)
-                };
+                }];
             }
 
-            var resultList = new List<ResultsForUpdate>();
-            foreach (var entry in byPlugin.Values)
-            {
-                resultList.Add(new ResultsForUpdate(entry.Results, entry.Metadata, entry.Source.Query, entry.Source.Token, entry.Source.ReSelectFirstResult, entry.Source.ShouldClearExistingResults));
-            }
-
-            return resultList;
-        }
-
-        /// <summary>
-        /// Returns the text used for grep matching on a result.
-        /// Matches against both Title and SubTitle.
-        /// </summary>
-        private static string GetResultGrepText(Result result)
-        {
-            var title = result.Title ?? string.Empty;
-            var subTitle = result.SubTitle ?? string.Empty;
-            return title + " " + subTitle;
+            _lastResultsUsedGrep = true;
+            Results.ReplaceResults(filtered, token, reSelect);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "<Pending>")]
